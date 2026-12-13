@@ -121,7 +121,8 @@ public partial class MainWindow : Window
                 return;
             }
 
-            double target = 48 + content + 10;
+            // content 含 StackPanel 的上下外边距，底部那圈留白不参与窗口高度
+            double target = 48 + content - ContentHost.Margin.Bottom + 12;
             double max = SystemParameters.WorkArea.Height * 0.92;
             target = Math.Max(MinHeight, Math.Min(target, max));
 
@@ -158,7 +159,7 @@ public partial class MainWindow : Window
         _loadingSettings = false;
 
         Version? version = typeof(App).Assembly.GetName().Version;
-        VersionText.Text = version is null ? "v2.1" : $"v{version.Major}.{version.Minor}";
+        VersionText.Text = version is null ? "v2.1" : $"v{version.Major}.{version.Minor}.{Math.Max(version.Build, 0)}";
         SettingsStateText.Text = "设置会自动保存";
     }
 
@@ -176,6 +177,7 @@ public partial class MainWindow : Window
             _lastStatus = status;
             ApplyStatus(status);
             SetBusy(false, "检测完成");
+            RefitHeight();
         }
         catch (Exception ex)
         {
