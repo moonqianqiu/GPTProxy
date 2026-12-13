@@ -17,6 +17,11 @@ on:
         type: boolean
         required: false
         default: false
+      sdk_framework:
+        description: "体积实验：Windows App SDK 改为框架依赖"
+        type: boolean
+        required: false
+        default: false
 
 jobs:
   windows:
@@ -42,10 +47,10 @@ jobs:
 
       - name: Publish unpackaged app
         if: github.event_name != 'pull_request'
-        run: msbuild src/ChatGptProxy.App/ChatGptProxy.App.csproj /restore /t:Publish /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:TrimBuild=${{ inputs.trim_build }} /p:PublishDir=${{ github.workspace }}/publish/
+        run: msbuild src/ChatGptProxy.App/ChatGptProxy.App.csproj /restore /t:Publish /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:TrimBuild=${{ inputs.trim_build }} /p:WindowsAppSDKSelfContained=${{ inputs.sdk_framework && 'false' || 'true' }} /p:PublishDir=${{ github.workspace }}/publish/
 
       - name: Smoke test app startup
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && !inputs.sdk_framework
         shell: pwsh
         run: |
           $exe = Join-Path $env:GITHUB_WORKSPACE "publish\ChatGptProxy.exe"
@@ -61,7 +66,7 @@ jobs:
           }
 
       - name: UI smoke test
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && !inputs.sdk_framework
         shell: pwsh
         run: |
           $exe = Join-Path $env:GITHUB_WORKSPACE "publish\ChatGptProxy.exe"
