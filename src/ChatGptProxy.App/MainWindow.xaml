@@ -123,8 +123,8 @@
                             </Grid>
                             <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
                             <CheckBox x:Name="EnvCheckBox" Content="写入用户环境变量（HTTP_PROXY / HTTPS_PROXY）" />
-                            <TextBlock Text="环境变量会影响之后新启动的命令行程序；点击「还原」会按原始值恢复。"
-                                       FontSize="12" TextWrapping="Wrap"
+                            <TextBlock Text="会影响之后新启动且读取代理配置的命令行程序（git / npm / pip / curl 等）；已运行的程序、服务和浏览器不受影响。点击「还原」按原始值恢复。"
+                                       FontSize="12" TextWrapping="Wrap" MaxWidth="520"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <CheckBox x:Name="ShortcutCheckBox" Content="在桌面创建「ChatGPT（本地代理）」快捷方式" />
                         </StackPanel>
