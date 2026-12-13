@@ -152,8 +152,20 @@ public sealed partial class MainWindow : Window
 
     private async Task RunUiSmokeAsync()
     {
-        await Task.Delay(1200);
-        AppLog.Write("UI smoke：主窗口已创建并完成加载", LogLevel.Success);
+        await Task.Delay(800);
+
+        HostBox.Text = "127.0.0.1";
+        PortBox.Text = "1";
+        await Task.Delay(900);
+
+        if (!File.Exists(AppPaths.SettingsFile) ||
+            !File.ReadAllText(AppPaths.SettingsFile).Contains("\"ProxyPort\": 1", StringComparison.Ordinal))
+        {
+            AppLog.Write("UI smoke：代理地址自动保存失败", LogLevel.Error);
+            Environment.Exit(4);
+        }
+
+        AppLog.Write("UI smoke：主窗口加载与代理地址自动保存均通过", LogLevel.Success);
         Close();
         Environment.Exit(0);
     }
@@ -282,6 +294,17 @@ public sealed partial class MainWindow : Window
 
         TestResultText.Text = "尚未测试";
         SettingsStateText.Text = "修改待保存…";
+
+        if (ProxyEndpoint.TryCreate(HostBox.Text, PortBox.Text, out ProxyEndpoint endpoint))
+        {
+            PortRowDot.Fill = NeutralBrush;
+            PortValueText.Text = $"{endpoint.Display} 待检测";
+        }
+        else
+        {
+            PortRowDot.Fill = WarningBrush;
+            PortValueText.Text = "地址格式待修正";
+        }
 
         _settingsSaveTimer.Stop();
         _settingsSaveTimer.Start();
