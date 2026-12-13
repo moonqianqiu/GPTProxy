@@ -8,25 +8,17 @@ on:
   workflow_dispatch:
     inputs:
       upload_artifact:
-        description: "上传可下载的构建产物"
+        description: "上传可下载的构建产物（仅手动触发时可用）"
         type: boolean
         required: false
         default: false
-      trim_build:
-        description: "体积实验：.NET 自包含 + PublishTrimmed"
-        type: boolean
-        required: false
-        default: false
-      sdk_framework:
-        description: "体积实验：Windows App SDK 改为框架依赖"
-        type: boolean
-        required: false
-        default: false
-      cleanup_unused:
-        description: "删除未使用的 AI / Widgets / WebView2 / 多余语言包"
-        type: boolean
-        required: false
-        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   windows:
@@ -44,60 +36,46 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
-      - name: Setup MSBuild
-        uses: microsoft/setup-msbuild@v3
+      - name: Restore
+        run: dotnet restore ChatGptProxy.sln
+
+      - name: Build
+        run: dotnet build ChatGptProxy.sln -c Release --no-restore
 
       - name: Unit tests
-        run: dotnet test src/ChatGptProxy.Core.Tests/ChatGptProxy.Core.Tests.csproj -c Release
+        run: dotnet test src/ChatGptProxy.Core.Tests/ChatGptProxy.Core.Tests.csproj -c Release --no-build
 
-      - name: Publish unpackaged app
+      - name: Publish (main and manual only)
         if: github.event_name != 'pull_request'
-        run: msbuild src/ChatGptProxy.App/ChatGptProxy.App.csproj /restore /t:Publish /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:TrimBuild=${{ inputs.trim_build }} /p:WindowsAppSDKSelfContained=${{ inputs.sdk_framework && 'false' || 'true' }} /p:PublishDir=${{ github.workspace }}/publish/
+        run: dotnet publish src/ChatGptProxy.App/ChatGptProxy.App.csproj -c Release -r win-x64 --self-contained false -o publish --no-restore
 
-      - name: Remove unused runtime files
-        if: github.event_name != 'pull_request' && inputs.cleanup_unused
-        shell: pwsh
-        run: ./build/Remove-UnusedRuntime.ps1 -PublishDir "$env:GITHUB_WORKSPACE\publish"
-
-      - name: Install Windows App SDK runtime (lite only)
-        if: github.event_name != 'pull_request' && inputs.sdk_framework
-        shell: pwsh
-        run: |
-          $installer = Join-Path $env:RUNNER_TEMP "windowsappruntimeinstall-x64.exe"
-          Invoke-WebRequest "https://aka.ms/windowsappsdk/1.7/latest/windowsappruntimeinstall-x64.exe" -OutFile $installer
-          $p = Start-Process -FilePath $installer -ArgumentList "--quiet" -PassThru -Wait
-          if ($p.ExitCode -ne 0) { throw "Windows App SDK Runtime 安装失败，退出码 $($p.ExitCode)" }
-
-      - name: Smoke test app startup
+      - name: Smoke test (main and manual only)
         if: github.event_name != 'pull_request'
         shell: pwsh
         run: |
-          $exe = Join-Path $env:GITHUB_WORKSPACE "publish\ChatGptProxy.exe"
-          if (-not (Test-Path (Join-Path $env:GITHUB_WORKSPACE "publish\resources.pri"))) {
-            throw "resources.pri 未发布"
+          $publish = Join-Path $env:GITHUB_WORKSPACE "publish"
+          $exe = Join-Path $publish "ChatGptProxy.exe"
+
+          if (-not (Test-Path $exe)) { throw "未生成 ChatGptProxy.exe" }
+          if (-not (Test-Path (Join-Path $publish "ChatGptProxy.dll"))) { throw "未生成 ChatGptProxy.dll" }
+
+          $probe = Start-Process -FilePath $exe -ArgumentList "--test" -PassThru -Wait -WindowStyle Hidden
+          if ($probe.ExitCode -notin @(0, 2)) {
+            throw "启动冒烟失败，退出码 $($probe.ExitCode)（预期 0：代理可用，或 2：代理未运行）"
           }
-          $p = Start-Process -FilePath $exe -ArgumentList "--test" -PassThru -Wait -WindowStyle Hidden
-          if ($p.ExitCode -ne 2) {
-            throw "启动冒烟测试失败，退出码 $($p.ExitCode)（预期 2：代理未运行）"
-          }
-          if (-not (Test-Path (Join-Path $env:GITHUB_WORKSPACE "publish\app.log"))) {
+
+          if (-not (Test-Path (Join-Path $publish "app.log"))) {
             throw "app.log 未写入 exe 所在目录"
           }
 
-      - name: UI smoke test
-        if: github.event_name != 'pull_request'
-        shell: pwsh
-        run: |
-          $exe = Join-Path $env:GITHUB_WORKSPACE "publish\ChatGptProxy.exe"
-          $p = Start-Process -FilePath $exe -ArgumentList "--ui-smoke" -PassThru -Wait
-          if ($p.ExitCode -ne 0) {
-            Get-Content (Join-Path $env:GITHUB_WORKSPACE "publish\app.log") -ErrorAction SilentlyContinue
-            throw "UI 冒烟测试失败，退出码 $($p.ExitCode)"
+          $ui = Start-Process -FilePath $exe -ArgumentList "--ui-smoke" -PassThru -Wait
+          if ($ui.ExitCode -ne 0) {
+            Get-Content (Join-Path $publish "app.log") -ErrorAction SilentlyContinue
+            throw "UI 冒烟失败，退出码 $($ui.ExitCode)"
           }
-          $log = Get-Content (Join-Path $env:GITHUB_WORKSPACE "publish\app.log") -Raw
-          if ($log -notmatch "UI smoke") {
-            throw "UI 冒烟日志缺失"
-          }
+
+          $log = Get-Content (Join-Path $publish "app.log") -Raw
+          if ($log -notmatch "UI smoke") { throw "UI 冒烟日志缺失" }
 
       - name: Upload artifact (manual only)
         if: github.event_name == 'workflow_dispatch' && inputs.upload_artifact

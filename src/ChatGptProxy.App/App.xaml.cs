@@ -1,12 +1,11 @@
+using System.Windows;
+using System.Windows.Threading;
 using ChatGptProxy.Core;
-using Microsoft.UI.Xaml;
 
 namespace ChatGptProxy.App;
 
 public partial class App : Application
 {
-    private Window? _window;
-
     public static AppSettings Settings { get; private set; } = new();
 
     public static ProxyManagerService Service { get; private set; } = null!;
@@ -15,16 +14,17 @@ public partial class App : Application
 
     public App()
     {
-        InitializeComponent();
-        UnhandledException += OnUnhandledException;
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
     }
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    protected override void OnStartup(StartupEventArgs e)
     {
+        base.OnStartup(e);
+
         Settings = AppSettings.Load();
         Service = ProxyManagerService.Create(Settings);
 
-        CommandLineOptions options = CommandLineOptions.Parse(Environment.GetCommandLineArgs().Skip(1));
+        CommandLineOptions options = CommandLineOptions.Parse(e.Args);
         IsUiSmoke = options.UiSmoke;
 
         if (options.Test)
@@ -33,38 +33,48 @@ public partial class App : Application
             AppLog.Write(
                 (result.TunnelEstablished ? "连通性通过：" : "连通性未通过：") + result.Detail,
                 result.TunnelEstablished ? LogLevel.Success : LogLevel.Error);
-            Environment.Exit(result.TunnelEstablished ? 0 : 2);
+            Shutdown(result.TunnelEstablished ? 0 : 2);
             return;
         }
+
+        MainWindow window;
 
         if (options.Launch)
         {
             LaunchResult result = Service.Launch(restartUnproxied: true, createShortcut: false);
             if (result.Kind is LaunchResultKind.Launched or LaunchResultKind.AlreadyRunning)
             {
-                Environment.Exit(0);
+                Shutdown(0);
                 return;
             }
 
-            _window = new MainWindow(result.Message);
+            window = new MainWindow(result.Message);
         }
         else
         {
-            _window = new MainWindow();
+            window = new MainWindow();
         }
 
-        _window.Activate();
+        MainWindow = window;
+        window.Show();
     }
 
-    private static void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+    private static void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         AppLog.Write("未处理异常：" + e.Exception, LogLevel.Error);
 
         if (IsUiSmoke)
         {
-            Environment.Exit(3);
+            e.Handled = true;
+            Current.Shutdown(3);
+            return;
         }
 
+        MessageBox.Show(
+            "程序遇到未处理的异常：" + Environment.NewLine + e.Exception.Message,
+            "ChatGPT 代理助手",
+            MessageBoxButton.OK,
+            MessageBoxImage.Error);
         e.Handled = true;
     }
 }

@@ -1,31 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
-    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
     <RootNamespace>ChatGptProxy.App</RootNamespace>
     <AssemblyName>ChatGptProxy</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <UseWinUI>true</UseWinUI>
-    <WindowsPackageType>None</WindowsPackageType>
-    <EnableMsixTooling>true</EnableMsixTooling>
-    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>false</SelfContained>
-    <!-- 体积实验：-p:TrimBuild=true 时改为 .NET 自包含并开启裁剪；稳定后再决定是否设为默认。 -->
-    <SelfContained Condition="'$(TrimBuild)' == 'true'">true</SelfContained>
-    <PublishTrimmed Condition="'$(TrimBuild)' == 'true'">true</PublishTrimmed>
-    <TrimMode Condition="'$(TrimBuild)' == 'true'">partial</TrimMode>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>2.0.1</Version>
+    <Version>2.1.0</Version>
   </PropertyGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.7.260224002" />
-    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.9457" />
-  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\ChatGptProxy.Core\ChatGptProxy.Core.csproj" />

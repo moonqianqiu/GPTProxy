@@ -1,41 +1,33 @@
-﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{386F923A-B3B0-450B-A75C-7C0FC52EECC1}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ChatGptProxy.Core", "src\ChatGptProxy.Core\ChatGptProxy.Core.csproj", "{7F3A0E1C-2B4D-4C5E-9F6A-1B2C3D4E5F60}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ChatGptProxy.Core", "src\ChatGptProxy.Core\ChatGptProxy.Core.csproj", "{A6A4346D-5868-4169-9360-F56FF4A79BA0}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ChatGptProxy.App", "src\ChatGptProxy.App\ChatGptProxy.App.csproj", "{8A4B1F2D-3C5E-4D6F-0A7B-2C3D4E5F6071}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ChatGptProxy.App", "src\ChatGptProxy.App\ChatGptProxy.App.csproj", "{B54DC05D-5590-43FA-91CA-74EF60005F23}"
-EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ChatGptProxy.Core.Tests", "src\ChatGptProxy.Core.Tests\ChatGptProxy.Core.Tests.csproj", "{FABCDA7B-EB54-4B47-96B0-DF2CA649701F}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ChatGptProxy.Core.Tests", "src\ChatGptProxy.Core.Tests\ChatGptProxy.Core.Tests.csproj", "{9B5C2A3E-4D6F-4E70-1B8C-3D4E5F607182}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
-		Debug|Any CPU = Debug|Any CPU
-		Release|Any CPU = Release|Any CPU
+		Debug|x64 = Debug|x64
+		Release|x64 = Release|x64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{7F3A0E1C-2B4D-4C5E-9F6A-1B2C3D4E5F60}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{7F3A0E1C-2B4D-4C5E-9F6A-1B2C3D4E5F60}.Debug|x64.Build.0 = Debug|Any CPU
+		{7F3A0E1C-2B4D-4C5E-9F6A-1B2C3D4E5F60}.Release|x64.ActiveCfg = Release|Any CPU
+		{7F3A0E1C-2B4D-4C5E-9F6A-1B2C3D4E5F60}.Release|x64.Build.0 = Release|Any CPU
+		{8A4B1F2D-3C5E-4D6F-0A7B-2C3D4E5F6071}.Debug|x64.ActiveCfg = Debug|x64
+		{8A4B1F2D-3C5E-4D6F-0A7B-2C3D4E5F6071}.Debug|x64.Build.0 = Debug|x64
+		{8A4B1F2D-3C5E-4D6F-0A7B-2C3D4E5F6071}.Release|x64.ActiveCfg = Release|x64
+		{8A4B1F2D-3C5E-4D6F-0A7B-2C3D4E5F6071}.Release|x64.Build.0 = Release|x64
+		{9B5C2A3E-4D6F-4E70-1B8C-3D4E5F607182}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{9B5C2A3E-4D6F-4E70-1B8C-3D4E5F607182}.Debug|x64.Build.0 = Debug|Any CPU
+		{9B5C2A3E-4D6F-4E70-1B8C-3D4E5F607182}.Release|x64.ActiveCfg = Release|Any CPU
+		{9B5C2A3E-4D6F-4E70-1B8C-3D4E5F607182}.Release|x64.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
-	EndGlobalSection
-	GlobalSection(ProjectConfigurationPlatforms) = postSolution
-		{A6A4346D-5868-4169-9360-F56FF4A79BA0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{A6A4346D-5868-4169-9360-F56FF4A79BA0}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{A6A4346D-5868-4169-9360-F56FF4A79BA0}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{A6A4346D-5868-4169-9360-F56FF4A79BA0}.Release|Any CPU.Build.0 = Release|Any CPU
-		{B54DC05D-5590-43FA-91CA-74EF60005F23}.Debug|Any CPU.ActiveCfg = Debug|x64
-		{B54DC05D-5590-43FA-91CA-74EF60005F23}.Debug|Any CPU.Build.0 = Debug|x64
-		{B54DC05D-5590-43FA-91CA-74EF60005F23}.Release|Any CPU.ActiveCfg = Release|x64
-		{B54DC05D-5590-43FA-91CA-74EF60005F23}.Release|Any CPU.Build.0 = Release|x64
-		{FABCDA7B-EB54-4B47-96B0-DF2CA649701F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{FABCDA7B-EB54-4B47-96B0-DF2CA649701F}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{FABCDA7B-EB54-4B47-96B0-DF2CA649701F}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{FABCDA7B-EB54-4B47-96B0-DF2CA649701F}.Release|Any CPU.Build.0 = Release|Any CPU
-	EndGlobalSection
-	GlobalSection(NestedProjects) = preSolution
-		{A6A4346D-5868-4169-9360-F56FF4A79BA0} = {386F923A-B3B0-450B-A75C-7C0FC52EECC1}
-		{B54DC05D-5590-43FA-91CA-74EF60005F23} = {386F923A-B3B0-450B-A75C-7C0FC52EECC1}
-		{FABCDA7B-EB54-4B47-96B0-DF2CA649701F} = {386F923A-B3B0-450B-A75C-7C0FC52EECC1}
 	EndGlobalSection
 EndGlobal

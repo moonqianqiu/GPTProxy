@@ -1,26 +1,24 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
 using ChatGptProxy.Core;
-using Microsoft.UI;
-using Microsoft.UI.Composition.SystemBackdrops;
-using Microsoft.UI.Dispatching;
-using Microsoft.UI.Windowing;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
-using Windows.Graphics;
 
 namespace ChatGptProxy.App;
 
-public sealed partial class MainWindow : Window
+public partial class MainWindow : Window
 {
-    private static readonly SolidColorBrush SuccessBrush = new(Windows.UI.Color.FromArgb(255, 47, 163, 107));
-    private static readonly SolidColorBrush WarningBrush = new(Windows.UI.Color.FromArgb(255, 216, 155, 0));
-    private static readonly SolidColorBrush DangerBrush = new(Windows.UI.Color.FromArgb(255, 229, 83, 75));
-    private static readonly SolidColorBrush NeutralBrush = new(Windows.UI.Color.FromArgb(255, 140, 140, 140));
+    private static readonly SolidColorBrush SuccessBrush = new(Color.FromRgb(47, 163, 107));
+    private static readonly SolidColorBrush WarningBrush = new(Color.FromRgb(216, 155, 0));
+    private static readonly SolidColorBrush DangerBrush = new(Color.FromRgb(229, 83, 75));
+    private static readonly SolidColorBrush NeutralBrush = new(Color.FromRgb(140, 140, 140));
 
     private readonly ProxyManagerService _service;
-    private readonly DispatcherQueueTimer _settingsSaveTimer;
+    private readonly DispatcherTimer _settingsSaveTimer;
     private string? _startupMessage;
     private StatusSnapshot? _lastStatus;
     private bool _busy;
@@ -39,57 +37,80 @@ public sealed partial class MainWindow : Window
         _startupMessage = startupMessage;
 
         AppLog.Entry += OnLogEntry;
+        SourceInitialized += OnSourceInitialized;
+        StateChanged += OnStateChanged;
+        Loaded += OnLoaded;
         Closed += OnClosed;
 
-        _settingsSaveTimer = DispatcherQueue.CreateTimer();
-        _settingsSaveTimer.Interval = TimeSpan.FromMilliseconds(500);
-        _settingsSaveTimer.IsRepeating = false;
-        _settingsSaveTimer.Tick += (_, _) => SaveSettingsFromUi(showError: false);
+        _settingsSaveTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(500)
+        };
+        _settingsSaveTimer.Tick += (_, _) =>
+        {
+            _settingsSaveTimer.Stop();
+            SaveSettingsFromUi(showError: false);
+        };
 
-        ConfigureWindow();
         LoadSettingsToUi();
 
-        RootGrid.Loaded += OnRootLoaded;
-        _ = RefreshAsync();
+        if (!App.IsUiSmoke)
+        {
+            _ = RefreshAsync();
+        }
     }
 
-    private void ConfigureWindow()
+    private void OnSourceInitialized(object? sender, EventArgs e)
     {
-        ExtendsContentIntoTitleBar = true;
-        SetTitleBar(AppTitleBar);
-
         try
         {
-            AppWindow.Resize(new SizeInt32(1000, 760));
+            IntPtr handle = new WindowInteropHelper(this).Handle;
+            int preference = 2; // DWMWCP_ROUND
+            _ = DwmSetWindowAttribute(handle, 33, ref preference, sizeof(int));
         }
         catch
         {
-            // 部分远程桌面环境不允许调整窗口大小
-        }
-
-        try
-        {
-            AppWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;
-            AppWindow.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
-        }
-        catch
-        {
-            // 忽略标题栏配色失败
-        }
-
-        try
-        {
-            SystemBackdrop = new MicaBackdrop();
-        }
-        catch
-        {
-            RootGrid.Background = (Brush)Application.Current.Resources["ApplicationPageBackgroundThemeBrush"];
+            // Windows 10 不支持圆角偏好，忽略即可
         }
     }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (App.IsUiSmoke)
+        {
+            _ = RunUiSmokeAsync();
+            return;
+        }
+
+        Width = Math.Min(1000, SystemParameters.WorkArea.Width * 0.92);
+        Height = Math.Min(760, SystemParameters.WorkArea.Height * 0.92);
+
+        if (_startupMessage is not null)
+        {
+            string message = _startupMessage;
+            _startupMessage = null;
+            ShowMessage(message);
+        }
+    }
+
+    private void OnStateChanged(object? sender, EventArgs e)
+    {
+        MaximizeGlyph.Text = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
+    }
+
+    private void OnMinimizeClick(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void OnMaximizeClick(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    }
+
+    private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
 
     private void LoadSettingsToUi()
     {
         AppSettings settings = _service.Settings;
+
         _loadingSettings = true;
         HostBox.Text = settings.ProxyHost;
         PortBox.Text = settings.ProxyPort.ToString();
@@ -98,96 +119,8 @@ public sealed partial class MainWindow : Window
         _loadingSettings = false;
 
         Version? version = typeof(App).Assembly.GetName().Version;
-        VersionText.Text = version is null ? "v2.0" : $"v{version.Major}.{version.Minor}";
-    }
-
-    private async void OnRootLoaded(object sender, RoutedEventArgs e)
-    {
-        if (App.IsUiSmoke)
-        {
-            await RunUiSmokeAsync();
-            return;
-        }
-
-        ResizeWindowForDpi();
-
-        if (_startupMessage is null)
-        {
-            return;
-        }
-
-        string message = _startupMessage;
-        _startupMessage = null;
-        await ShowMessageAsync(message);
-    }
-
-    /// <summary>按当前 DPI 换算目标尺寸，并限制在屏幕工作区内，避免高缩放下窗口显得过小。</summary>
-    private void ResizeWindowForDpi()
-    {
-        double scale = RootGrid.XamlRoot?.RasterizationScale ?? 1.0;
-        int width = (int)Math.Round(1000 * scale);
-        int height = (int)Math.Round(760 * scale);
-
-        try
-        {
-            DisplayArea area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
-            RectInt32 work = area.WorkArea;
-            width = Math.Min(width, (int)(work.Width * 0.92));
-            height = Math.Min(height, (int)(work.Height * 0.92));
-
-            int x = work.X + Math.Max(0, (work.Width - width) / 2);
-            int y = work.Y + Math.Max(0, (work.Height - height) / 2);
-            AppWindow.MoveAndResize(new RectInt32(x, y, width, height));
-        }
-        catch
-        {
-            try
-            {
-                AppWindow.Resize(new SizeInt32(width, height));
-            }
-            catch
-            {
-                // 远程桌面等环境可能拒绝调整窗口
-            }
-        }
-    }
-
-    private async Task RunUiSmokeAsync()
-    {
-        await Task.Delay(800);
-
-        HostBox.Text = "127.0.0.1";
-        PortBox.Text = "1";
-        await Task.Delay(900);
-
-        if (!File.Exists(AppPaths.SettingsFile) ||
-            !File.ReadAllText(AppPaths.SettingsFile).Contains("\"ProxyPort\": 1", StringComparison.Ordinal))
-        {
-            AppLog.Write("UI smoke：代理地址自动保存失败", LogLevel.Error);
-            Environment.Exit(4);
-        }
-
-        var peer = new ButtonAutomationPeer(TestButton);
-        if (peer.GetPattern(PatternInterface.Invoke) is not IInvokeProvider invoke)
-        {
-            AppLog.Write("UI smoke：无法触发测试按钮", LogLevel.Error);
-            Environment.Exit(5);
-            return;
-        }
-
-        invoke.Invoke();
-        await Task.Delay(2500);
-
-        if (TestResultText.Text is "尚未测试" or "测试中…" or "")
-        {
-            AppLog.Write("UI smoke：测试按钮点击后没有结果", LogLevel.Error);
-            Environment.Exit(6);
-            return;
-        }
-
-        AppLog.Write("UI smoke：主窗口加载、地址自动保存与测试按钮均通过", LogLevel.Success);
-        Close();
-        Environment.Exit(0);
+        VersionText.Text = version is null ? "v2.1" : $"v{version.Major}.{version.Minor}";
+        SettingsStateText.Text = "设置会自动保存";
     }
 
     private async Task RefreshAsync()
@@ -270,20 +203,20 @@ public sealed partial class MainWindow : Window
         else
         {
             SetHero(NeutralBrush, "\uE946", "尚未开启",
-                $"确认代理地址后点击「启动 ChatGPT」，工具会写入环境变量并带代理参数启动。");
+                "确认代理地址后点击「启动 ChatGPT」，工具会写入环境变量并带代理参数启动。");
             HintText.Text = "推荐操作：启动 ChatGPT";
         }
     }
 
-    private void SetHero(SolidColorBrush brush, string glyph, string title, string detail)
+    private void SetHero(Brush brush, string glyph, string title, string detail)
     {
         StatusBadge.Background = brush;
-        StatusGlyph.Glyph = glyph;
+        StatusGlyph.Text = glyph;
         StatusTitle.Text = title;
         StatusDetail.Text = detail;
     }
 
-    private static void SetDot(Microsoft.UI.Xaml.Shapes.Ellipse dot, bool ok, bool warn)
+    private static void SetDot(Ellipse dot, bool ok, bool warn)
     {
         dot.Fill = ok ? SuccessBrush : warn ? WarningBrush : NeutralBrush;
     }
@@ -291,8 +224,8 @@ public sealed partial class MainWindow : Window
     private void SetBusy(bool busy, string status)
     {
         _busy = busy;
-        BusyRing.IsActive = busy;
-        BusyRing.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        BusyBar.IsIndeterminate = busy;
+        BusyBar.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
 
         LaunchButton.IsEnabled = !busy;
         RestoreButton.IsEnabled = !busy;
@@ -358,7 +291,7 @@ public sealed partial class MainWindow : Window
         {
             if (showError)
             {
-                _ = ShowMessageAsync("代理地址格式不正确：主机不能包含空格或斜杠，端口需在 1-65535 之间。");
+                ShowMessage("代理地址格式不正确：主机不能包含空格或斜杠，端口需在 1-65535 之间。");
             }
 
             return false;
@@ -381,7 +314,7 @@ public sealed partial class MainWindow : Window
             AppLog.Write("保存设置失败：" + ex.Message, LogLevel.Warn);
             if (showError)
             {
-                _ = ShowMessageAsync("设置无法保存到程序目录，请把 ChatGptProxy.exe 放到有写入权限的文件夹。");
+                ShowMessage("设置无法保存到程序目录，请把 ChatGptProxy.exe 放到有写入权限的文件夹。");
             }
 
             SettingsStateText.Text = "保存失败";
@@ -445,17 +378,14 @@ public sealed partial class MainWindow : Window
 
         if (result.Kind == LaunchResultKind.NeedsRestart)
         {
-            var dialog = new ContentDialog
-            {
-                Title = "ChatGPT 正在运行",
-                Content = "当前实例没有通过代理启动，界面可能一直停在启动画面。是否关闭它并重新启动？",
-                PrimaryButtonText = "关闭并重启",
-                CloseButtonText = "取消",
-                DefaultButton = ContentDialogButton.Primary,
-                XamlRoot = RootGrid.XamlRoot
-            };
+            MessageBoxResult answer = MessageBox.Show(
+                this,
+                "当前实例没有通过代理启动，界面可能一直停在启动画面。是否关闭它并重新启动？",
+                "ChatGPT 正在运行",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
 
-            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            if (answer == MessageBoxResult.Yes)
             {
                 SetBusy(true, "正在重启 ChatGPT…");
                 result = await Task.Run(() => _service.Launch(restartUnproxied: true, createShortcut: true));
@@ -465,7 +395,7 @@ public sealed partial class MainWindow : Window
 
         if (result.Kind == LaunchResultKind.Failed)
         {
-            await ShowMessageAsync(result.Message);
+            ShowMessage(result.Message);
         }
 
         await RefreshAsync();
@@ -478,17 +408,14 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var confirm = new ContentDialog
-        {
-            Title = "还原",
-            Content = "将删除本工具写入的环境变量（按原始值恢复）和桌面快捷方式，不会改动 ChatGPT 本体。",
-            PrimaryButtonText = "还原",
-            CloseButtonText = "取消",
-            DefaultButton = ContentDialogButton.Close,
-            XamlRoot = RootGrid.XamlRoot
-        };
+        MessageBoxResult confirm = MessageBox.Show(
+            this,
+            "将删除本工具写入的环境变量（按原始值恢复）和桌面快捷方式，不会改动 ChatGPT 本体。",
+            "还原",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
 
-        if (await confirm.ShowAsync() != ContentDialogResult.Primary)
+        if (confirm != MessageBoxResult.Yes)
         {
             return;
         }
@@ -496,17 +423,14 @@ public sealed partial class MainWindow : Window
         bool closeApp = false;
         if (_lastStatus?.AppRunning == true)
         {
-            var ask = new ContentDialog
-            {
-                Title = "关闭 ChatGPT",
-                Content = "检测到 ChatGPT 正在运行，是否同时关闭？",
-                PrimaryButtonText = "同时关闭",
-                CloseButtonText = "保持运行",
-                DefaultButton = ContentDialogButton.Close,
-                XamlRoot = RootGrid.XamlRoot
-            };
+            MessageBoxResult ask = MessageBox.Show(
+                this,
+                "检测到 ChatGPT 正在运行，是否同时关闭？",
+                "关闭 ChatGPT",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
 
-            closeApp = await ask.ShowAsync() == ContentDialogResult.Primary;
+            closeApp = ask == MessageBoxResult.Yes;
         }
 
         SetBusy(true, "正在还原…");
@@ -522,43 +446,30 @@ public sealed partial class MainWindow : Window
         await RefreshAsync();
     }
 
-    private async Task ShowMessageAsync(string message)
+    private void ShowMessage(string message)
     {
-        if (RootGrid.XamlRoot is null)
-        {
-            AppLog.Write(message, LogLevel.Warn);
-            return;
-        }
-
-        var dialog = new ContentDialog
-        {
-            Title = "ChatGPT 代理助手",
-            Content = message,
-            CloseButtonText = "知道了",
-            XamlRoot = RootGrid.XamlRoot
-        };
-
-        await dialog.ShowAsync();
+        MessageBox.Show(this, message, "ChatGPT 代理助手", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void OnLogEntry(LogEntry entry)
     {
-        DispatcherQueue.TryEnqueue(() =>
+        Dispatcher.BeginInvoke(new Action(() =>
         {
             string line = $"{entry.Time:HH:mm:ss}  {entry.Text}";
-            LogBox.Text = string.IsNullOrEmpty(LogBox.Text) ? line : LogBox.Text + "\r\n" + line;
+            LogBox.AppendText((LogBox.Text.Length == 0 ? string.Empty : Environment.NewLine) + line);
 
             if (LogBox.Text.Length > 60000)
             {
                 LogBox.Text = LogBox.Text[^40000..];
             }
 
-            LogBox.SelectionStart = LogBox.Text.Length;
-        });
+            LogBox.ScrollToEnd();
+        }), DispatcherPriority.Background);
     }
 
-    private void OnClosed(object sender, WindowEventArgs args)
+    private void OnClosed(object? sender, EventArgs e)
     {
+        _settingsSaveTimer.Stop();
         AppLog.Entry -= OnLogEntry;
 
         if (ProxyEndpoint.TryCreate(HostBox.Text, PortBox.Text, out ProxyEndpoint endpoint))
@@ -579,4 +490,42 @@ public sealed partial class MainWindow : Window
             }
         }
     }
+
+    private async Task RunUiSmokeAsync()
+    {
+        await Task.Delay(800);
+
+        for (int i = 0; i < 20 && _busy; i++)
+        {
+            await Task.Delay(250);
+        }
+
+        HostBox.Text = "127.0.0.1";
+        PortBox.Text = "1";
+        await Task.Delay(900);
+
+        if (!File.Exists(AppPaths.SettingsFile) ||
+            !File.ReadAllText(AppPaths.SettingsFile).Contains("\"ProxyPort\": 1", StringComparison.Ordinal))
+        {
+            AppLog.Write("UI smoke：代理地址自动保存失败", LogLevel.Error);
+            Application.Current.Shutdown(4);
+            return;
+        }
+
+        TestButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(2500);
+
+        if (TestResultText.Text is "尚未测试" or "测试中…" or "")
+        {
+            AppLog.Write("UI smoke：测试按钮点击后没有结果", LogLevel.Error);
+            Application.Current.Shutdown(6);
+            return;
+        }
+
+        AppLog.Write("UI smoke：主窗口加载、地址自动保存与测试按钮均通过", LogLevel.Success);
+        Application.Current.Shutdown(0);
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 }
