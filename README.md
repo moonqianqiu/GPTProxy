@@ -76,8 +76,8 @@ Release 同时提供两个包，功能完全一样，区别只在运行时依赖
 
 | 包 | zip 约 | 解压后 | 需要安装 |
 | --- | ---: | ---: | --- |
-| `ChatGptProxy-win-x64-v*.zip` | 31 MB | 约 86 MB | [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（x64） |
-| `ChatGptProxy-lite-win-x64-v*.zip` | 10 MB | 约 34 MB | .NET 8 Desktop Runtime + [Windows App SDK 1.7 Runtime](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads) |
+| `ChatGptProxy-win-x64-v*.zip` | 31 MB | 约 87 MB | [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（x64） |
+| `ChatGptProxy-lite-win-x64-v*.zip` | 10 MB | 约 37 MB | .NET 8 Desktop Runtime + [Windows App SDK 1.7 Runtime](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads) |
 
 完整版把 Windows App SDK 一起打包，解压即用，不额外装 WinAppSDK；lite 版把 WinAppSDK 交给系统运行时，包最小，但首次使用要先装 Runtime。两者都已经删除 AI、Widgets、Workloads、WebView2、Phone、多余语言包等未使用组件。
 
