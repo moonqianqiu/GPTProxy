@@ -190,6 +190,8 @@
             </Style>
 
             <Style TargetType="{x:Type TextBox}">
+                <!-- 输入框用 Ideal：Display 排版下 TextBoxView 的行盒比字形矮，会把数字基线那一行裁掉 -->
+                <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
                 <Setter Property="Height" Value="35.2" />
                 <Setter Property="Padding" Value="12,4,12,5.6" />
                 <Setter Property="FontFamily" Value="Microsoft YaHei UI" />
