@@ -5,6 +5,7 @@
 Windows 10/11 专用，.NET 8 + WinUI 3。
 
 [![build](https://github.com/moonqianqiu/chatgpt-proxy/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/moonqianqiu/chatgpt-proxy/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/moonqianqiu/chatgpt-proxy?label=release&style=flat-square&color=4f8cff)](../../releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3ddc97.svg)](LICENSE)
 
 ## 关于本项目
@@ -71,10 +72,11 @@ MSIX 应用的快捷方式不能附加启动参数，所以只改环境变量时
 
 ## 使用
 
-1. 安装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（x64）。
-2. 启动本地代理客户端（Clash Verge、mihomo、sing-box 等），记下 HTTP 混合端口，默认 `127.0.0.1:7897`。
-3. 运行 `ChatGptProxy.exe`，确认代理地址，点「测试连通性」。
-4. 点「启动 ChatGPT」。首次会写入环境变量并按需创建桌面快捷方式。
+1. 打开 [Releases](../../releases/latest)，下载 `ChatGptProxy-win-x64-v*.zip` 并解压到一个有写入权限的文件夹。
+2. 安装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（x64）。
+3. 启动本地代理客户端（Clash Verge、mihomo、sing-box 等），记下 HTTP 混合端口，默认 `127.0.0.1:7897`。
+4. 运行 `ChatGptProxy.exe`，确认代理地址，点「测试连通性」。
+5. 点「启动 ChatGPT」。首次会写入环境变量并按需创建桌面快捷方式。
 
 ### 还原
 
@@ -89,12 +91,17 @@ ChatGptProxy.exe --test     # 测试连通性，退出码 0 通过 / 2 未通过
 
 ## 构建与发布
 
-编译和发布都交给 GitHub Actions（`.github/workflows/build.yml`）：
+编译和发布都交给 GitHub Actions：
+
+- `.github/workflows/build.yml`：push / PR 时跑测试、发布并上传 `ChatGptProxy-win-x64` 产物。
+- `.github/workflows/release.yml`：推送 `v*` tag 时复用构建流程，自动创建 GitHub Release 并附上 `ChatGptProxy-win-x64-v*.zip`。
+
+构建流程：
 
 1. `dotnet test` 跑 42 个单元测试。
 2. `msbuild /t:Publish` 发布非打包的 x64 文件夹（Windows App SDK 自包含）。
 3. 启动冒烟测试：检查 `resources.pri`、`--test` 退出码和 `app.log` 是否写入 exe 同目录。
-4. 上传 `ChatGptProxy-win-x64` 产物。
+4. 上传 `ChatGptProxy-win-x64` 产物；release 流程再把它作为 Release 附件。
 
 发布结果是非打包文件夹，目标机只需装 .NET 8 Desktop Runtime x64。
 

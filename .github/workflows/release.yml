@@ -1,0 +1,42 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+
+  publish:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: ChatGptProxy-win-x64
+          path: artifact
+
+      - name: Package release asset
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          if (-not (Test-Path "artifact\ChatGptProxy.exe")) {
+            throw "未找到构建产物 ChatGptProxy.exe"
+          }
+          Compress-Archive -Path "artifact\*" -DestinationPath "ChatGptProxy-win-x64-$tag.zip"
+
+      - name: Create GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $asset = "ChatGptProxy-win-x64-$tag.zip"
+          gh release create $tag $asset --title "ChatGPT 代理助手 $tag" --generate-notes
