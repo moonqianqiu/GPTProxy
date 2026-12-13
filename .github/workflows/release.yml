@@ -34,7 +34,7 @@ jobs:
         run: dotnet publish src/ChatGptProxy.App/ChatGptProxy.App.csproj -c Release -r win-x64 --self-contained false -o publish-framework --no-restore
 
       - name: Publish self-contained single-file
-        run: dotnet publish src/ChatGptProxy.App/ChatGptProxy.App.csproj -c Release -r win-x64 --self-contained true -o publish-self-contained --no-restore -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+        run: dotnet publish src/ChatGptProxy.App/ChatGptProxy.App.csproj -c Release -r win-x64 --self-contained true -o publish-self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
 
       - name: Smoke test framework-dependent
         shell: pwsh
