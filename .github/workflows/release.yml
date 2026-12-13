@@ -30,47 +30,48 @@ jobs:
       - name: Unit tests
         run: dotnet test src/ChatGptProxy.Core.Tests/ChatGptProxy.Core.Tests.csproj -c Release
 
-      - name: Publish unpackaged app
-        run: msbuild src/ChatGptProxy.App/ChatGptProxy.App.csproj /restore /t:Publish /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:PublishDir=${{ github.workspace }}/publish/
+      - name: Publish self-contained app
+        run: msbuild src/ChatGptProxy.App/ChatGptProxy.App.csproj /restore /t:Publish /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:PublishDir=${{ github.workspace }}/publish-full/
 
-      - name: Smoke test app startup
+      - name: Clean self-contained app
+        shell: pwsh
+        run: ./build/Remove-UnusedRuntime.ps1 -PublishDir "$env:GITHUB_WORKSPACE\publish-full"
+
+      - name: Smoke test self-contained app
+        shell: pwsh
+        run: ./build/Test-Publish.ps1 -PublishDir "$env:GITHUB_WORKSPACE\publish-full"
+
+      - name: Publish framework-dependent app
+        run: msbuild src/ChatGptProxy.App/ChatGptProxy.App.csproj /t:Publish /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:WindowsAppSDKSelfContained=false /p:PublishDir=${{ github.workspace }}/publish-lite/
+
+      - name: Clean framework-dependent app
+        shell: pwsh
+        run: ./build/Remove-UnusedRuntime.ps1 -PublishDir "$env:GITHUB_WORKSPACE\publish-lite"
+
+      - name: Install Windows App SDK runtime
         shell: pwsh
         run: |
-          $exe = Join-Path $env:GITHUB_WORKSPACE "publish\ChatGptProxy.exe"
-          if (-not (Test-Path (Join-Path $env:GITHUB_WORKSPACE "publish\resources.pri"))) {
-            throw "resources.pri 未发布"
-          }
-          $p = Start-Process -FilePath $exe -ArgumentList "--test" -PassThru -Wait -WindowStyle Hidden
-          if ($p.ExitCode -ne 2) {
-            throw "启动冒烟测试失败，退出码 $($p.ExitCode)（预期 2：代理未运行）"
-          }
-          if (-not (Test-Path (Join-Path $env:GITHUB_WORKSPACE "publish\app.log"))) {
-            throw "app.log 未写入 exe 所在目录"
-          }
+          $installer = Join-Path $env:RUNNER_TEMP "windowsappruntimeinstall-x64.exe"
+          Invoke-WebRequest "https://aka.ms/windowsappsdk/1.7/latest/windowsappruntimeinstall-x64.exe" -OutFile $installer
+          $p = Start-Process -FilePath $installer -ArgumentList "--quiet" -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Windows App SDK Runtime 安装失败，退出码 $($p.ExitCode)" }
 
-      - name: UI smoke test
+      - name: Smoke test framework-dependent app
         shell: pwsh
-        run: |
-          $exe = Join-Path $env:GITHUB_WORKSPACE "publish\ChatGptProxy.exe"
-          $p = Start-Process -FilePath $exe -ArgumentList "--ui-smoke" -PassThru -Wait
-          if ($p.ExitCode -ne 0) {
-            Get-Content (Join-Path $env:GITHUB_WORKSPACE "publish\app.log") -ErrorAction SilentlyContinue
-            throw "UI 冒烟测试失败，退出码 $($p.ExitCode)"
-          }
-          $log = Get-Content (Join-Path $env:GITHUB_WORKSPACE "publish\app.log") -Raw
-          if ($log -notmatch "UI smoke") {
-            throw "UI 冒烟日志缺失"
-          }
+        run: ./build/Test-Publish.ps1 -PublishDir "$env:GITHUB_WORKSPACE\publish-lite"
 
-      - name: Package release asset
+      - name: Package release assets
         shell: pwsh
         run: |
           $tag = $env:GITHUB_REF_NAME
-          Remove-Item "publish\app.log" -ErrorAction SilentlyContinue
-          Remove-Item "publish\app.log.old" -ErrorAction SilentlyContinue
-          Remove-Item "publish\settings.json" -ErrorAction SilentlyContinue
-          Remove-Item "publish\environment-snapshot.json" -ErrorAction SilentlyContinue
-          Compress-Archive -Path "publish\*" -DestinationPath "ChatGptProxy-win-x64-$tag.zip"
+          foreach ($dir in @("publish-full", "publish-lite")) {
+            Remove-Item (Join-Path $dir "app.log") -ErrorAction SilentlyContinue
+            Remove-Item (Join-Path $dir "app.log.old") -ErrorAction SilentlyContinue
+            Remove-Item (Join-Path $dir "settings.json") -ErrorAction SilentlyContinue
+            Remove-Item (Join-Path $dir "environment-snapshot.json") -ErrorAction SilentlyContinue
+          }
+          Compress-Archive -Path "publish-full\*" -DestinationPath "ChatGptProxy-win-x64-$tag.zip"
+          Compress-Archive -Path "publish-lite\*" -DestinationPath "ChatGptProxy-lite-win-x64-$tag.zip"
 
       - name: Create GitHub Release
         shell: pwsh
@@ -79,5 +80,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $tag = $env:GITHUB_REF_NAME
-          $asset = "ChatGptProxy-win-x64-$tag.zip"
-          gh release create $tag $asset --title "ChatGPT 代理助手 $tag" --generate-notes
+          $full = "ChatGptProxy-win-x64-$tag.zip"
+          $lite = "ChatGptProxy-lite-win-x64-$tag.zip"
+          gh release create $tag $full $lite --title "ChatGPT 代理助手 $tag" --generate-notes
