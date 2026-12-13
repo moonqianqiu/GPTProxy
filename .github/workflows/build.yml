@@ -58,5 +58,4 @@ jobs:
             !publish/app.log.old
             !publish/settings.json
             !publish/environment-snapshot.json
-            !publish/.legacy-data-migrated
           if-no-files-found: error

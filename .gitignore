@@ -9,7 +9,6 @@ settings.json
 environment-snapshot.json
 app.log
 app.log.old
-.legacy-data-migrated
 
 # 编辑器 / 系统
 .vs/

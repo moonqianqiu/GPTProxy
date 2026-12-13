@@ -19,7 +19,6 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        AppPaths.MigrateLegacyData();
         Settings = AppSettings.Load();
         Service = ProxyManagerService.Create(Settings);
 
