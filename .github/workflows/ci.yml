@@ -1,12 +1,17 @@
-name: build
+name: ci
 
 on:
   push:
     branches:
       - main
   pull_request:
-  workflow_call:
   workflow_dispatch:
+    inputs:
+      upload_artifact:
+        description: "上传可下载的构建产物"
+        type: boolean
+        required: false
+        default: false
 
 jobs:
   windows:
@@ -31,9 +36,11 @@ jobs:
         run: dotnet test src/ChatGptProxy.Core.Tests/ChatGptProxy.Core.Tests.csproj -c Release
 
       - name: Publish unpackaged app
+        if: github.event_name != 'pull_request'
         run: msbuild src/ChatGptProxy.App/ChatGptProxy.App.csproj /restore /t:Publish /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:PublishDir=${{ github.workspace }}/publish/
 
       - name: Smoke test app startup
+        if: github.event_name != 'pull_request'
         shell: pwsh
         run: |
           $exe = Join-Path $env:GITHUB_WORKSPACE "publish\ChatGptProxy.exe"
@@ -48,7 +55,8 @@ jobs:
             throw "app.log 未写入 exe 所在目录"
           }
 
-      - name: Upload artifact
+      - name: Upload artifact (manual only)
+        if: github.event_name == 'workflow_dispatch' && inputs.upload_artifact
         uses: actions/upload-artifact@v7
         with:
           name: ChatGptProxy-win-x64
@@ -59,3 +67,4 @@ jobs:
             !publish/settings.json
             !publish/environment-snapshot.json
           if-no-files-found: error
+          retention-days: 7

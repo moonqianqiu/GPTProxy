@@ -9,27 +9,54 @@ permissions:
   contents: write
 
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
-
-  publish:
-    needs: build
+  release:
     runs-on: windows-latest
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+
     steps:
-      - name: Download build artifact
-        uses: actions/download-artifact@v8
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v6
         with:
-          name: ChatGptProxy-win-x64
-          path: artifact
+          dotnet-version: "8.0.x"
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v3
+
+      - name: Unit tests
+        run: dotnet test src/ChatGptProxy.Core.Tests/ChatGptProxy.Core.Tests.csproj -c Release
+
+      - name: Publish unpackaged app
+        run: msbuild src/ChatGptProxy.App/ChatGptProxy.App.csproj /restore /t:Publish /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:PublishDir=${{ github.workspace }}/publish/
+
+      - name: Smoke test app startup
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:GITHUB_WORKSPACE "publish\ChatGptProxy.exe"
+          if (-not (Test-Path (Join-Path $env:GITHUB_WORKSPACE "publish\resources.pri"))) {
+            throw "resources.pri 未发布"
+          }
+          $p = Start-Process -FilePath $exe -ArgumentList "--test" -PassThru -Wait -WindowStyle Hidden
+          if ($p.ExitCode -ne 2) {
+            throw "启动冒烟测试失败，退出码 $($p.ExitCode)（预期 2：代理未运行）"
+          }
+          if (-not (Test-Path (Join-Path $env:GITHUB_WORKSPACE "publish\app.log"))) {
+            throw "app.log 未写入 exe 所在目录"
+          }
 
       - name: Package release asset
         shell: pwsh
         run: |
           $tag = $env:GITHUB_REF_NAME
-          if (-not (Test-Path "artifact\ChatGptProxy.exe")) {
-            throw "未找到构建产物 ChatGptProxy.exe"
-          }
-          Compress-Archive -Path "artifact\*" -DestinationPath "ChatGptProxy-win-x64-$tag.zip"
+          Remove-Item "publish\app.log" -ErrorAction SilentlyContinue
+          Remove-Item "publish\app.log.old" -ErrorAction SilentlyContinue
+          Remove-Item "publish\settings.json" -ErrorAction SilentlyContinue
+          Remove-Item "publish\environment-snapshot.json" -ErrorAction SilentlyContinue
+          Compress-Archive -Path "publish\*" -DestinationPath "ChatGptProxy-win-x64-$tag.zip"
 
       - name: Create GitHub Release
         shell: pwsh

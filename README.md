@@ -4,7 +4,7 @@
 
 Windows 10/11 专用，.NET 8 + WinUI 3。
 
-[![build](https://github.com/moonqianqiu/chatgpt-proxy/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/moonqianqiu/chatgpt-proxy/actions/workflows/build.yml)
+[![ci](https://github.com/moonqianqiu/chatgpt-proxy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/moonqianqiu/chatgpt-proxy/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/moonqianqiu/chatgpt-proxy?label=release&style=flat-square&color=4f8cff)](../../releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3ddc97.svg)](LICENSE)
 
@@ -93,15 +93,15 @@ ChatGptProxy.exe --test     # 测试连通性，退出码 0 通过 / 2 未通过
 
 编译和发布都交给 GitHub Actions：
 
-- `.github/workflows/build.yml`：push / PR 时跑测试、发布并上传 `ChatGptProxy-win-x64` 产物。
-- `.github/workflows/release.yml`：推送 `v*` tag 时复用构建流程，自动创建 GitHub Release 并附上 `ChatGptProxy-win-x64-v*.zip`。
+- `.github/workflows/ci.yml`：PR 只跑单测；push main 跑单测、发布和启动冒烟，但默认不上传产物；手动触发时可勾选 `upload_artifact` 下载构建结果（保留 7 天）。
+- `.github/workflows/release.yml`：推送 `v*` tag 时独立完整构建，自动创建 GitHub Release 并附上 `ChatGptProxy-win-x64-v*.zip`。
 
 构建流程：
 
 1. `dotnet test` 跑 42 个单元测试。
 2. `msbuild /t:Publish` 发布非打包的 x64 文件夹（Windows App SDK 自包含）。
 3. 启动冒烟测试：检查 `resources.pri`、`--test` 退出码和 `app.log` 是否写入 exe 同目录。
-4. 上传 `ChatGptProxy-win-x64` 产物；release 流程再把它作为 Release 附件。
+4. Release 流程清理运行时文件、压缩成 zip 并上传到 GitHub Release。
 
 发布结果是非打包文件夹，目标机只需装 .NET 8 Desktop Runtime x64。
 
