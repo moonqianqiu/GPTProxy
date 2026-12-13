@@ -53,7 +53,7 @@ public partial class App : Application
         _window.Activate();
     }
 
-    private static void OnUnhandledException(object sender, UnhandledExceptionEventArgs e)
+    private static void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
     {
         AppLog.Write("未处理异常：" + e.Exception, LogLevel.Error);
         e.Handled = true;
