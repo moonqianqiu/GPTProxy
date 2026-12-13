@@ -113,7 +113,17 @@ public sealed class ProxyManagerService
             if (snapshot is null)
             {
                 snapshot = _scope.Capture(endpoint);
-                SnapshotStore.Save(snapshot, _snapshotPath);
+                try
+                {
+                    SnapshotStore.Save(snapshot, _snapshotPath);
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Write("写入环境变量快照失败：" + ex.Message, LogLevel.Error);
+                    return new LaunchResult(LaunchResultKind.Failed,
+                        "无法在程序目录写入环境变量快照。请把 ChatGptProxy.exe 放到有写入权限的文件夹后重试。");
+                }
+
                 AppLog.Write("已记录环境变量原始值，还原时可精确恢复", LogLevel.Detail);
             }
 

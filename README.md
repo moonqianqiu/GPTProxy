@@ -13,7 +13,7 @@ Windows 专用，WinUI 3 界面，.NET 8。
 | 真实连通性测试 | 先探测端口，再用 HTTP `CONNECT chatgpt.com:443` 打通道，而不是只看端口是否监听 |
 | 状态面板 | 只看三件事：ChatGPT 是否安装、代理端口是否监听、是否已有实例在运行 |
 | 桌面启动器 | 可选在桌面创建「ChatGPT（本地代理）」快捷方式，双击即以代理方式启动；不接管系统自带的 ChatGPT 快捷方式 |
-| 运行日志 | 关键步骤写入 `%LOCALAPPDATA%\ChatGptProxy\app.log`，界面内可展开查看 |
+| 运行日志 | 关键步骤写入 `ChatGptProxy.exe` 同目录的 `app.log`，界面内可展开查看 |
 
 明确不做：系统代理、TUN、快捷方式接管、托盘常驻、开机自启、多代理配置。
 
@@ -29,9 +29,11 @@ ChatGPT 桌面版内部有两套网络栈：Chromium 外壳只认系统代理或
 | --- | --- | --- |
 | `HKCU\Environment` | `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` / `NO_PROXY` | 启动 ChatGPT 时写入，点「还原」恢复原值 |
 | 桌面 | 「ChatGPT（本地代理）.lnk」，指向本程序 `--launch` | 勾选时创建，还原时删除 |
-| `%LOCALAPPDATA%\ChatGptProxy` | `settings.json`、`environment-snapshot.json`、`app.log` | 常驻，删除目录即清理 |
+| `ChatGptProxy.exe` 同目录 | `settings.json`、`environment-snapshot.json`、`app.log` | 首次运行后创建，删掉即清理 |
 
 **关于环境变量**：它们是用户级变量，之后新启动的、主动读取环境变量代理的程序（git、npm、pip、curl、.NET、Rust 工具等）都会走这个代理；已在运行的程序、Windows 服务、系统更新和浏览器不受影响。`NO_PROXY` 会在保留你已有条目的基础上，追加本机与内网网段。关闭界面里的「写入用户环境变量」可以跳过这一步，但 ChatGPT 的部分请求可能无法联网。
+
+设置、快照和日志都写在 `ChatGptProxy.exe` 同目录，因此请把程序放在有写入权限的文件夹（例如 `D:\Tools\ChatGptProxy`），不要直接放进 `C:\Program Files`。从旧版升级时，首次启动会把 `%LOCALAPPDATA%\ChatGptProxy` 里的 `settings.json` 和 `environment-snapshot.json` 搬移到新目录，只迁移一次，不覆盖已有文件。
 
 ## 使用
 
@@ -42,7 +44,7 @@ ChatGPT 桌面版内部有两套网络栈：Chromium 外壳只认系统代理或
 
 ### 还原
 
-点「还原（清理环境变量）」：按启动前的快照恢复四个环境变量，删除本工具创建的桌面快捷方式，可选同时关闭 ChatGPT。之后删除 `%LOCALAPPDATA%\ChatGptProxy` 即可完全清理。
+点「还原（清理环境变量）」：按启动前的快照恢复四个环境变量，删除本工具创建的桌面快捷方式，可选同时关闭 ChatGPT。之后删除 `ChatGptProxy.exe` 同目录的 `settings.json`、`environment-snapshot.json`、`app.log` 即可完全清理。
 
 ## 命令行
 

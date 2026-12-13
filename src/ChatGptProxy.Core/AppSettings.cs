@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace ChatGptProxy.Core;
 
-/// <summary>用户可配置项，保存在 %LOCALAPPDATA%\ChatGptProxy\settings.json。</summary>
+/// <summary>用户可配置项，保存在 ChatGptProxy.exe 同目录的 settings.json。</summary>
 public sealed class AppSettings
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
