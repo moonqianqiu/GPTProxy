@@ -4,9 +4,9 @@
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="ChatGPT 代理助手"
         Width="960"
-        Height="690"
+        Height="620"
         MinWidth="860"
-        MinHeight="650"
+        MinHeight="560"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None"
         ResizeMode="CanResize"
@@ -24,6 +24,11 @@
                             UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
 
+    <Border CornerRadius="8"
+            BorderThickness="1"
+            BorderBrush="#DCE1E6"
+            Background="{StaticResource PageBackgroundBrush}"
+            SnapsToDevicePixels="True">
     <Grid x:Name="RootGrid">
         <Grid.RowDefinitions>
             <RowDefinition Height="48" />
@@ -84,7 +89,7 @@
                       VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled"
                       Padding="0,0,6,0">
-            <StackPanel Margin="24,8,24,24">
+            <StackPanel x:Name="ContentHost" Margin="24,8,24,24">
 
                 <!-- 状态区 -->
                 <Border Style="{StaticResource CardStyle}">
@@ -274,25 +279,28 @@
                 </Grid>
 
                 <!-- 日志 -->
-                <Expander Header="运行日志" Margin="0,14,0,0" IsExpanded="False">
-                    <Border Background="{StaticResource CardBackgroundBrush}"
-                            BorderBrush="{StaticResource CardBorderBrush}"
-                            BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,8,0,0">
-                        <TextBox x:Name="LogBox"
-                                 IsReadOnly="True"
-                                 AcceptsReturn="True"
-                                 TextWrapping="NoWrap"
-                                 FontFamily="Consolas"
-                                 FontSize="12"
-                                 Height="160"
-                                 VerticalContentAlignment="Top"
-                                 BorderThickness="0"
-                                 Background="Transparent"
-                                 VerticalScrollBarVisibility="Auto"
-                                 HorizontalScrollBarVisibility="Auto" />
-                    </Border>
+                <Expander x:Name="LogExpander"
+                          Style="{StaticResource SectionExpanderStyle}"
+                          Header="运行日志"
+                          Margin="0,14,0,0"
+                          IsExpanded="False"
+                          Expanded="OnLogToggled"
+                          Collapsed="OnLogToggled">
+                    <TextBox x:Name="LogBox"
+                             IsReadOnly="True"
+                             AcceptsReturn="True"
+                             TextWrapping="NoWrap"
+                             FontFamily="Consolas"
+                             FontSize="12"
+                             Height="150"
+                             VerticalContentAlignment="Top"
+                             BorderThickness="0"
+                             Background="Transparent"
+                             VerticalScrollBarVisibility="Auto"
+                             HorizontalScrollBarVisibility="Auto" />
                 </Expander>
             </StackPanel>
         </ScrollViewer>
     </Grid>
+    </Border>
 </Window>

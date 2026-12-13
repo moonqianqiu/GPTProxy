@@ -82,8 +82,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        Width = Math.Min(1000, SystemParameters.WorkArea.Width * 0.92);
-        Height = Math.Min(760, SystemParameters.WorkArea.Height * 0.92);
+        Width = Math.Min(960, SystemParameters.WorkArea.Width * 0.92);
+        RefitHeight();
 
         if (_startupMessage is not null)
         {
@@ -91,6 +91,45 @@ public partial class MainWindow : Window
             _startupMessage = null;
             ShowMessage(message);
         }
+    }
+
+    private void OnLogToggled(object sender, RoutedEventArgs e) => RefitHeight();
+
+    /// <summary>按内容高度调整窗口，避免底部留出一大块空白。</summary>
+    private void RefitHeight()
+    {
+        if (WindowState != WindowState.Normal)
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (WindowState != WindowState.Normal)
+            {
+                return;
+            }
+
+            double width = ContentHost.ActualWidth > 0
+                ? ContentHost.ActualWidth
+                : Math.Max(ActualWidth - 70, 400);
+
+            ContentHost.Measure(new Size(width, double.PositiveInfinity));
+            double content = ContentHost.DesiredSize.Height;
+            if (content <= 0)
+            {
+                return;
+            }
+
+            double target = 48 + content + 10;
+            double max = SystemParameters.WorkArea.Height * 0.92;
+            target = Math.Max(MinHeight, Math.Min(target, max));
+
+            if (Math.Abs(Height - target) > 1)
+            {
+                Height = target;
+            }
+        }), DispatcherPriority.Loaded);
     }
 
     private void OnStateChanged(object? sender, EventArgs e)
@@ -522,7 +561,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        AppLog.Write("UI smoke：主窗口加载、地址自动保存与测试按钮均通过", LogLevel.Success);
+        AppLog.Write(
+            $"UI smoke：主窗口加载、地址自动保存与测试按钮均通过；窗口高度 {Height:F0}，内容高度 {ContentHost.ActualHeight:F0}",
+            LogLevel.Success);
         Application.Current.Shutdown(0);
     }
 
