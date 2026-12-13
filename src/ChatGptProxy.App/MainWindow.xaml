@@ -24,11 +24,9 @@
                             UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
 
-    <Border CornerRadius="8"
-            BorderThickness="1"
-            BorderBrush="#DCE1E6"
-            Background="{StaticResource PageBackgroundBrush}"
-            SnapsToDevicePixels="True">
+    <Border Background="{StaticResource PageBackgroundBrush}"
+            BorderBrush="#D7DCE3"
+            BorderThickness="1">
     <Grid x:Name="RootGrid">
         <Grid.RowDefinitions>
             <RowDefinition Height="48" />
@@ -46,19 +44,19 @@
                 <Border Width="26" Height="26" CornerRadius="8" Background="{StaticResource AccentBrush}">
                     <TextBlock Text="&#xE8BD;"
                                FontFamily="Segoe MDL2 Assets"
-                               FontSize="13"
+                               FontSize="12.8"
                                Foreground="White"
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center" />
                 </Border>
                 <TextBlock Text="ChatGPT 代理助手"
-                           FontSize="13"
+                           FontSize="12.8"
                            FontWeight="SemiBold"
                            VerticalAlignment="Center"
                            Margin="10,0,0,0" />
                 <Border Background="{StaticResource ControlBackgroundBrush}" CornerRadius="9" Padding="8,2" Margin="8,0,0,0"
                         VerticalAlignment="Center">
-                    <TextBlock x:Name="VersionText" Text="v2.1" FontSize="11"
+                    <TextBlock x:Name="VersionText" Text="v2.1" FontSize="11.2"
                                Foreground="{StaticResource TextSecondaryBrush}" />
                 </Border>
             </StackPanel>
@@ -85,7 +83,8 @@
             </StackPanel>
         </Grid>
 
-        <ScrollViewer Grid.Row="1"
+        <ScrollViewer x:Name="ContentScroll"
+                      Grid.Row="1"
                       VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled"
                       Padding="0,0,6,0">
@@ -125,7 +124,7 @@
                                     <StackPanel Orientation="Horizontal">
                                         <Ellipse x:Name="AppDot" Width="6" Height="6" VerticalAlignment="Center"
                                                  Fill="{StaticResource TextTertiaryBrush}" />
-                                        <TextBlock x:Name="AppChipText" Text="ChatGPT" FontSize="12"
+                                        <TextBlock x:Name="AppChipText" Text="ChatGPT" FontSize="12.8"
                                                    Margin="6,0,0,0" Foreground="{StaticResource TextSecondaryBrush}" />
                                     </StackPanel>
                                 </Border>
@@ -133,7 +132,7 @@
                                     <StackPanel Orientation="Horizontal">
                                         <Ellipse x:Name="PortDot" Width="6" Height="6" VerticalAlignment="Center"
                                                  Fill="{StaticResource TextTertiaryBrush}" />
-                                        <TextBlock x:Name="PortChipText" Text="代理端口" FontSize="12"
+                                        <TextBlock x:Name="PortChipText" Text="代理端口" FontSize="12.8"
                                                    Margin="6,0,0,0" Foreground="{StaticResource TextSecondaryBrush}" />
                                     </StackPanel>
                                 </Border>
@@ -141,7 +140,7 @@
                                     <StackPanel Orientation="Horizontal">
                                         <Ellipse x:Name="EnvDot" Width="6" Height="6" VerticalAlignment="Center"
                                                  Fill="{StaticResource TextTertiaryBrush}" />
-                                        <TextBlock x:Name="EnvChipText" Text="环境变量" FontSize="12"
+                                        <TextBlock x:Name="EnvChipText" Text="环境变量" FontSize="12.8"
                                                    Margin="6,0,0,0" Foreground="{StaticResource TextSecondaryBrush}" />
                                     </StackPanel>
                                 </Border>
@@ -197,17 +196,17 @@
                                            Foreground="{StaticResource TextSecondaryBrush}" />
                             </Grid>
                             <TextBlock x:Name="SettingsStateText" Text="设置会自动保存"
-                                       FontSize="11" Margin="0,6,0,0"
+                                       FontSize="12" Margin="0,6,0,0"
                                        Foreground="{StaticResource TextTertiaryBrush}" />
                             <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,14,0,12" />
                             <CheckBox x:Name="EnvCheckBox"
                                       Content="写入用户环境变量（HTTP_PROXY / HTTPS_PROXY 等）"
                                       Checked="OnOptionChanged" Unchecked="OnOptionChanged" />
                             <TextBlock Text="修改代理地址后会自动保存；点击「测试连通性」或「重新检测」查看新地址状态。"
-                                       FontSize="12" TextWrapping="Wrap" Margin="0,2,0,6"
+                                       FontSize="12.8" TextWrapping="Wrap" Margin="0,2,0,6"
                                        Foreground="{StaticResource TextSecondaryBrush}" />
                             <TextBlock Text="会影响之后新启动且读取代理配置的命令行程序（git / npm / pip / curl 等）；已运行的程序、服务和浏览器不受影响。点击「还原」按原始值恢复。"
-                                       FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"
+                                       FontSize="12.8" TextWrapping="Wrap" Margin="0,0,0,8"
                                        Foreground="{StaticResource TextSecondaryBrush}" />
                             <CheckBox x:Name="ShortcutCheckBox"
                                       Content="在桌面创建「ChatGPT（本地代理）」快捷方式"
@@ -228,9 +227,9 @@
                                 </Grid.ColumnDefinitions>
                                 <Ellipse x:Name="AppRowDot" Width="6" Height="6" VerticalAlignment="Center"
                                          Fill="{StaticResource TextTertiaryBrush}" />
-                                <TextBlock Grid.Column="1" Text="ChatGPT" FontSize="12" VerticalAlignment="Center"
+                                <TextBlock Grid.Column="1" Text="ChatGPT" FontSize="12.8" VerticalAlignment="Center"
                                            Foreground="{StaticResource TextSecondaryBrush}" />
-                                <TextBlock x:Name="AppValueText" Grid.Column="2" Text="—" FontSize="12"
+                                <TextBlock x:Name="AppValueText" Grid.Column="2" Text="—" FontSize="12.8"
                                            TextWrapping="Wrap" VerticalAlignment="Center" />
                             </Grid>
 
@@ -242,9 +241,9 @@
                                 </Grid.ColumnDefinitions>
                                 <Ellipse x:Name="PortRowDot" Width="6" Height="6" VerticalAlignment="Center"
                                          Fill="{StaticResource TextTertiaryBrush}" />
-                                <TextBlock Grid.Column="1" Text="代理端口" FontSize="12" VerticalAlignment="Center"
+                                <TextBlock Grid.Column="1" Text="代理端口" FontSize="12.8" VerticalAlignment="Center"
                                            Foreground="{StaticResource TextSecondaryBrush}" />
-                                <TextBlock x:Name="PortValueText" Grid.Column="2" Text="—" FontSize="12"
+                                <TextBlock x:Name="PortValueText" Grid.Column="2" Text="—" FontSize="12.8"
                                            TextWrapping="Wrap" VerticalAlignment="Center" />
                             </Grid>
 
@@ -256,9 +255,9 @@
                                 </Grid.ColumnDefinitions>
                                 <Ellipse x:Name="RunRowDot" Width="6" Height="6" VerticalAlignment="Center"
                                          Fill="{StaticResource TextTertiaryBrush}" />
-                                <TextBlock Grid.Column="1" Text="运行状态" FontSize="12" VerticalAlignment="Center"
+                                <TextBlock Grid.Column="1" Text="运行状态" FontSize="12.8" VerticalAlignment="Center"
                                            Foreground="{StaticResource TextSecondaryBrush}" />
-                                <TextBlock x:Name="RunValueText" Grid.Column="2" Text="—" FontSize="12"
+                                <TextBlock x:Name="RunValueText" Grid.Column="2" Text="—" FontSize="12.8"
                                            TextWrapping="Wrap" VerticalAlignment="Center" />
                             </Grid>
 
@@ -272,7 +271,7 @@
                                     HorizontalAlignment="Stretch" Margin="0,8,0,0"
                                     Style="{StaticResource SecondaryButtonStyle}"
                                     Click="OnRestoreClick" />
-                            <TextBlock x:Name="HintText" Text="就绪" FontSize="12" TextWrapping="Wrap" Margin="0,12,0,0"
+                            <TextBlock x:Name="HintText" Text="就绪" FontSize="12.8" TextWrapping="Wrap" Margin="0,12,0,0"
                                        Foreground="{StaticResource TextSecondaryBrush}" />
                         </StackPanel>
                     </Border>
@@ -291,7 +290,7 @@
                              AcceptsReturn="True"
                              TextWrapping="NoWrap"
                              FontFamily="Consolas"
-                             FontSize="12"
+                             FontSize="12.8"
                              Height="150"
                              VerticalContentAlignment="Top"
                              BorderThickness="0"

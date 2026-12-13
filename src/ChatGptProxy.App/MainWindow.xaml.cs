@@ -65,8 +65,14 @@ public partial class MainWindow : Window
         try
         {
             IntPtr handle = new WindowInteropHelper(this).Handle;
+
+            // Windows 11：交给 DWM 画圆角；Windows 10 不支持该属性，系统会忽略
             int preference = 2; // DWMWCP_ROUND
             _ = DwmSetWindowAttribute(handle, 33, ref preference, sizeof(int));
+
+            // 让 DWM 认为窗口有边框，从而补上系统投影；只占 1px，不影响版式
+            Margins margins = new() { Bottom = 1 };
+            _ = DwmExtendFrameIntoClientArea(handle, ref margins);
         }
         catch
         {
@@ -95,8 +101,16 @@ public partial class MainWindow : Window
 
     private void OnLogToggled(object sender, RoutedEventArgs e) => RefitHeight();
 
-    /// <summary>按内容高度调整窗口，避免底部留出一大块空白。</summary>
+    private int _refitPass;
+
+    /// <summary>按内容高度调整窗口，避免底部留白或出现滚动条。</summary>
     private void RefitHeight()
+    {
+        _refitPass = 0;
+        ScheduleRefit();
+    }
+
+    private void ScheduleRefit()
     {
         if (WindowState != WindowState.Normal)
         {
@@ -110,25 +124,35 @@ public partial class MainWindow : Window
                 return;
             }
 
-            double width = ContentHost.ActualWidth > 0
-                ? ContentHost.ActualWidth
-                : Math.Max(ActualWidth - 70, 400);
+            ContentScroll.UpdateLayout();
 
-            ContentHost.Measure(new Size(width, double.PositiveInfinity));
-            double content = ContentHost.DesiredSize.Height;
-            if (content <= 0)
+            // ExtentHeight = 内容真实高度（含 ContentHost 外边距），ViewportHeight = 当前可视高度
+            double extent = ContentScroll.ExtentHeight;
+            if (extent <= 0)
             {
                 return;
             }
 
-            // content 含 StackPanel 的上下外边距，底部那圈留白不参与窗口高度
-            double target = 48 + content - ContentHost.Margin.Bottom + 12;
+            double overflow = extent - ContentScroll.ViewportHeight;
+            double target = 48 + extent + 2;
             double max = SystemParameters.WorkArea.Height * 0.92;
-            target = Math.Max(MinHeight, Math.Min(target, max));
 
-            if (Math.Abs(Height - target) > 1)
+            if (overflow > 0.5 && Height + overflow < max)
+            {
+                target = Math.Max(target, Height + overflow);
+            }
+
+            target = Math.Min(target, max);
+
+            if (Math.Abs(Height - target) > 0.5)
             {
                 Height = target;
+
+                // 高度变化会影响换行与滚动条，再收敛一轮
+                if (_refitPass++ < 3)
+                {
+                    ScheduleRefit();
+                }
             }
         }), DispatcherPriority.Loaded);
     }
@@ -195,6 +219,7 @@ public partial class MainWindow : Window
         SetDot(PortDot, status.PortOpen, false);
         SetDot(EnvDot, status.EnvMatches, !status.EnvMatches && !string.IsNullOrEmpty(status.EnvProxyUrl));
 
+        RefitHeight();
         AppChipText.Text = app is null ? "未找到 ChatGPT" : "ChatGPT 已安装";
         PortChipText.Text = status.PortOpen ? "代理端口正常" : "端口未监听";
         EnvChipText.Text = status.EnvMatches ? "环境变量已设置" : "环境变量未设置";
@@ -568,6 +593,18 @@ public partial class MainWindow : Window
             LogLevel.Success);
         Application.Current.Shutdown(0);
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Margins
+    {
+        public int Left;
+        public int Right;
+        public int Top;
+        public int Bottom;
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref Margins margins);
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);

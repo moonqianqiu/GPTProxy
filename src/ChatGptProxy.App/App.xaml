@@ -8,7 +8,7 @@
             <Color x:Key="CardBackgroundColor">#FFFFFF</Color>
             <Color x:Key="CardBorderColor">#E3E7EB</Color>
             <Color x:Key="TextPrimaryColor">#17212B</Color>
-            <Color x:Key="TextSecondaryColor">#66717D</Color>
+            <Color x:Key="TextSecondaryColor">#59636F</Color>
             <Color x:Key="TextTertiaryColor">#8B95A1</Color>
             <Color x:Key="AccentColor">#1F6B45</Color>
             <Color x:Key="AccentHoverColor">#185437</Color>
@@ -50,7 +50,7 @@
             </Style>
 
             <Style x:Key="FieldLabelStyle" TargetType="{x:Type TextBlock}">
-                <Setter Property="FontSize" Value="12" />
+                <Setter Property="FontSize" Value="12.8" />
                 <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
                 <Setter Property="Margin" Value="0,0,0,5" />
             </Style>
