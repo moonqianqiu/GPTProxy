@@ -4,6 +4,8 @@ using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
@@ -165,7 +167,25 @@ public sealed partial class MainWindow : Window
             Environment.Exit(4);
         }
 
-        AppLog.Write("UI smoke：主窗口加载与代理地址自动保存均通过", LogLevel.Success);
+        var peer = new ButtonAutomationPeer(TestButton);
+        if (peer.GetPattern(PatternInterface.Invoke) is not IInvokeProvider invoke)
+        {
+            AppLog.Write("UI smoke：无法触发测试按钮", LogLevel.Error);
+            Environment.Exit(5);
+            return;
+        }
+
+        invoke.Invoke();
+        await Task.Delay(2500);
+
+        if (TestResultText.Text is "尚未测试" or "测试中…" or "")
+        {
+            AppLog.Write("UI smoke：测试按钮点击后没有结果", LogLevel.Error);
+            Environment.Exit(6);
+            return;
+        }
+
+        AppLog.Write("UI smoke：主窗口加载、地址自动保存与测试按钮均通过", LogLevel.Success);
         Close();
         Environment.Exit(0);
     }
