@@ -33,6 +33,18 @@ jobs:
       - name: Publish unpackaged app
         run: msbuild src/ChatGptProxy.App/ChatGptProxy.App.csproj /restore /t:Publish /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:PublishDir=${{ github.workspace }}/publish/
 
+      - name: Smoke test app startup
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:GITHUB_WORKSPACE "publish\ChatGptProxy.exe"
+          if (-not (Test-Path (Join-Path $env:GITHUB_WORKSPACE "publish\resources.pri"))) {
+            throw "resources.pri 未发布"
+          }
+          $p = Start-Process -FilePath $exe -ArgumentList "--test" -PassThru -Wait -WindowStyle Hidden
+          if ($p.ExitCode -ne 2) {
+            throw "启动冒烟测试失败，退出码 $($p.ExitCode)（预期 2：代理未运行）"
+          }
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
