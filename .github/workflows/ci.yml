@@ -22,6 +22,11 @@ on:
         type: boolean
         required: false
         default: false
+      cleanup_unused:
+        description: "删除未使用的 AI / Widgets / WebView2 / 多余语言包"
+        type: boolean
+        required: false
+        default: false
 
 jobs:
   windows:
@@ -48,6 +53,11 @@ jobs:
       - name: Publish unpackaged app
         if: github.event_name != 'pull_request'
         run: msbuild src/ChatGptProxy.App/ChatGptProxy.App.csproj /restore /t:Publish /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:TrimBuild=${{ inputs.trim_build }} /p:WindowsAppSDKSelfContained=${{ inputs.sdk_framework && 'false' || 'true' }} /p:PublishDir=${{ github.workspace }}/publish/
+
+      - name: Remove unused runtime files
+        if: github.event_name != 'pull_request' && inputs.cleanup_unused
+        shell: pwsh
+        run: ./build/Remove-UnusedRuntime.ps1 -PublishDir "$env:GITHUB_WORKSPACE\publish"
 
       - name: Install Windows App SDK runtime (lite only)
         if: github.event_name != 'pull_request' && inputs.sdk_framework
