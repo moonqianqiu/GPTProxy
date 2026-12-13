@@ -64,7 +64,7 @@ ChatGPT Windows 客户端本身不提供代理设置。常见的做法是开启�
 > 发布包有两种，按需选择：
 >
 > - **轻量版** `ChatGptProxy-win-x64-v*.zip`：约 217 KB，需要系统已安装 **.NET 8 Desktop Runtime**；
-> - **独立版** `ChatGptProxy-standalone-win-x64-v*.zip`：约 69 MB，单文件自包含，不需要安装 .NET 运行时，首次启动会解压原生组件到临时目录，启动稍慢。
+> - **独立版** `ChatGptProxy-standalone-win-x64-v*.zip`：约 66 MB，单文件自包含，不需要安装 .NET 运行时，首次启动会解压原生组件到临时目录，启动稍慢。
 >
 > 这是 .NET 桌面应用常见的发布方式：轻量包给已装运行时的用户，独立包给不想装运行时的用户。
 
@@ -121,7 +121,7 @@ dotnet publish src/ChatGptProxy.App/ChatGptProxy.App.csproj -c Release -r win-x6
   -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
 ```
 
-产物是单个 `ChatGptProxy.exe`（约 69 MB），不需要目标机器安装 .NET。
+产物是单个 `ChatGptProxy.exe`（约 66 MB），不需要目标机器安装 .NET。
 
 ### 项目结构
 
