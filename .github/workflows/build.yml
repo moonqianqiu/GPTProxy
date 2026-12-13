@@ -1,0 +1,38 @@
+name: build
+
+on:
+  push:
+    branches:
+      - main
+      - "refactor/**"
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Unit tests
+        run: dotnet test src/ChatGptProxy.Core.Tests/ChatGptProxy.Core.Tests.csproj -c Release
+
+      - name: Publish unpackaged app
+        run: dotnet publish src/ChatGptProxy.App/ChatGptProxy.App.csproj -c Release -p:Platform=x64 -o publish
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChatGptProxy-win-x64
+          path: publish
+          if-no-files-found: error
