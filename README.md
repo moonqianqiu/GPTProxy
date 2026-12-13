@@ -2,24 +2,49 @@
 
 让 ChatGPT 桌面版（MSIX 包 `OpenAI.Codex`）**直接走本地代理启动**，不需要开系统代理，也不需要 TUN 模式。
 
-Windows 专用，WinUI 3 界面，.NET 8。
+Windows 10/11 专用，.NET 8 + WinUI 3。
+
+[![build](https://github.com/moonqianqiu/chatgpt-proxy/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/moonqianqiu/chatgpt-proxy/actions/workflows/build.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-3ddc97.svg)](LICENSE)
+
+## 关于本项目
+
+这是 ChatGPT 桌面版本地代理启动器的**完全重写版**：界面、架构、启动流程、环境变量快照与还原、测试和 CI 都重新设计。当前仓库是独立项目，不是任何仓库的分支，也不再沿用旧版实现。
+
+早期方案参考过 [xztsummer/chatgpt-proxy-manager](https://github.com/xztsummer/chatgpt-proxy-manager) 的问题拆解与实现思路，包括 MSIX 应用带参数激活、Chromium 与 Rust/Node 双网络栈、用户级环境变量补齐。当前代码为独立重写；如果你在找原项目，请访问上面的链接。
+
+本项目使用 MIT 许可，`LICENSE` 中保留了原项目的版权声明。
+
+## 它解决什么问题
+
+ChatGPT 桌面版内部有两套网络栈：
+
+| 组件 | 走什么网络 | 认什么代理配置 |
+| --- | --- | --- |
+| Chromium 外壳（界面） | Chromium 网络栈 | 只认系统代理或启动参数 `--proxy-server` |
+| Rust / Node 组件（模型与会话） | 各自的 HTTP 客户端 | 认 `HTTP_PROXY` / `HTTPS_PROXY` 等环境变量 |
+
+MSIX 应用的快捷方式不能附加启动参数，所以只改环境变量时，界面仍可能卡在启动画面；只开系统代理或 TUN，又会把整台机器的流量一起带走。
+
+本工具的做法：
+
+1. 通过 COM 的 `IApplicationActivationManager` 带 `--proxy-server` 激活 ChatGPT，保留包标识，登录、通知、自动更新不受影响。
+2. 写入用户级 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` / `NO_PROXY`，覆盖 Rust / Node 组件。
+3. 写入前先快照原值，点“还原”时按原值恢复；`NO_PROXY` 会保留你已有的规则，再追加本机与内网网段。
+4. 只创建自己的桌面启动器，不接管系统自带的 ChatGPT 快捷方式。
 
 ## 功能
 
 | 能力 | 说明 |
 | --- | --- |
-| 带代理启动 | 通过 COM 激活接口把 `--proxy-server` 传给 ChatGPT 的 Chromium 外壳，保留包标识，登录 / 通知 / 自动更新不受影响 |
-| 环境变量补齐 | 写入用户级 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` / `NO_PROXY`，覆盖内部的 Rust / Node 组件；写入前保存原值，还原时按原值恢复 |
-| 真实连通性测试 | 先探测端口，再用 HTTP `CONNECT chatgpt.com:443` 打通道，而不是只看端口是否监听 |
-| 状态面板 | 只看三件事：ChatGPT 是否安装、代理端口是否监听、是否已有实例在运行 |
-| 桌面启动器 | 可选在桌面创建「ChatGPT（本地代理）」快捷方式，双击即以代理方式启动；不接管系统自带的 ChatGPT 快捷方式 |
-| 运行日志 | 关键步骤写入 `ChatGptProxy.exe` 同目录的 `app.log`，界面内可展开查看 |
+| 带代理启动 | COM 激活打包应用并透传 `--proxy-server`，不破坏包标识 |
+| 环境变量补齐 | 覆盖 Rust / Node 组件；写入前快照，支持精确还原 |
+| 真实连通性测试 | 先探测端口，再用 HTTP `CONNECT chatgpt.com:443` 打通道 |
+| 状态面板 | ChatGPT 是否安装、代理端口是否监听、是否已有实例在运行 |
+| 桌面启动器 | 可选创建「ChatGPT（本地代理）」快捷方式，双击即带代理启动 |
+| 运行日志 | 写入 `ChatGptProxy.exe` 同目录的 `app.log`，界面内可展开 |
 
-明确不做：系统代理、TUN、快捷方式接管、托盘常驻、开机自启、多代理配置。
-
-## 原理
-
-ChatGPT 桌面版内部有两套网络栈：Chromium 外壳只认系统代理或启动参数 `--proxy-server`，Rust / Node 组件只认环境变量。MSIX 应用的快捷方式又不能附加启动参数，所以本工具用 `IApplicationActivationManager` 带参数激活应用，同时写入用户级环境变量，两半网络栈都覆盖到。
+明确不做：系统代理、TUN、快捷方式接管、托盘常驻、开机自启、多代理配置、按应用分流、健康监控、macOS 版。
 
 ## 对系统的改动
 
@@ -31,7 +56,16 @@ ChatGPT 桌面版内部有两套网络栈：Chromium 外壳只认系统代理或
 | 桌面 | 「ChatGPT（本地代理）.lnk」，指向本程序 `--launch` | 勾选时创建，还原时删除 |
 | `ChatGptProxy.exe` 同目录 | `settings.json`、`environment-snapshot.json`、`app.log` | 首次运行后创建，删掉即清理 |
 
-**关于环境变量**：它们是用户级变量，之后新启动的、主动读取环境变量代理的程序（git、npm、pip、curl、.NET、Rust 工具等）都会走这个代理；已在运行的程序、Windows 服务、系统更新和浏览器不受影响。`NO_PROXY` 会在保留你已有条目的基础上，追加本机与内网网段。关闭界面里的「写入用户环境变量」可以跳过这一步，但 ChatGPT 的部分请求可能无法联网。
+### 环境变量会影响哪些程序
+
+这四个变量是**用户级**的，影响范围是“之后新启动、并且主动读取代理环境变量”的程序：
+
+- 会受影响：`git`、`curl`、`npm`、`pip`、Go、Rust 工具、部分 Java/.NET 工具，以及部分 Electron/Node 应用。
+- 不受影响：已经在运行的程序（环境块在启动时已固定）、Windows 服务、以 SYSTEM 或其他账户运行的计划任务、Windows 更新、WinHTTP/IE 系统代理设置。
+- 浏览器一般走系统代理或自身代理设置，不读这四个变量。
+- `ALL_PROXY` 目前写成 `http://...`；只认 HTTP 代理的工具没问题，少数把 `ALL_PROXY` 当作 SOCKS 地址的工具可能报错。
+
+`NO_PROXY` 会保留你已有的条目，再追加 `localhost`、`127.0.0.1`、`::1` 和常见内网网段。关闭界面里的「写入用户环境变量」可以跳过这一步，但 ChatGPT 的部分请求可能无法联网。
 
 设置、快照和日志都写在 `ChatGptProxy.exe` 同目录，因此请把程序放在有写入权限的文件夹（例如 `D:\Tools\ChatGptProxy`），不要直接放进 `C:\Program Files`。旧版 `%LOCALAPPDATA%\ChatGptProxy` 不再读取，也不会自动迁移。
 
@@ -53,16 +87,16 @@ ChatGptProxy.exe --launch   # 静默带代理启动（桌面快捷方式使用�
 ChatGptProxy.exe --test     # 测试连通性，退出码 0 通过 / 2 未通过
 ```
 
-## 构建
+## 构建与发布
 
-CI 在 GitHub Actions 的 `windows-latest` 上完成编译、单测与发布（见 `.github/workflows/build.yml`）。本地构建需要 Windows + .NET 8 SDK：
+编译和发布都交给 GitHub Actions（`.github/workflows/build.yml`）：
 
-```powershell
-dotnet test src/ChatGptProxy.Core.Tests/ChatGptProxy.Core.Tests.csproj -c Release
-dotnet publish src/ChatGptProxy.App/ChatGptProxy.App.csproj -c Release -p:Platform=x64 -o publish
-```
+1. `dotnet test` 跑 42 个单元测试。
+2. `msbuild /t:Publish` 发布非打包的 x64 文件夹（Windows App SDK 自包含）。
+3. 启动冒烟测试：检查 `resources.pri`、`--test` 退出码和 `app.log` 是否写入 exe 同目录。
+4. 上传 `ChatGptProxy-win-x64` 产物。
 
-发布结果是**非打包**的文件夹（Windows App SDK 自包含），目标机只需装 .NET 8 Desktop Runtime。
+发布结果是非打包文件夹，目标机只需装 .NET 8 Desktop Runtime x64。
 
 ## 已知限制
 
@@ -81,6 +115,8 @@ src/
 .github/workflows/          CI
 ```
 
-## 许可
+## 致谢与许可
 
-[MIT](LICENSE)
+- 思路参考：[xztsummer/chatgpt-proxy-manager](https://github.com/xztsummer/chatgpt-proxy-manager)。感谢原项目对 MSIX 激活、双网络栈和环境变量方案的整理。
+- 本项目为独立重写，与原作者无隶属关系。
+- 代码使用 [MIT](LICENSE) 许可；`LICENSE` 保留原项目版权声明。
