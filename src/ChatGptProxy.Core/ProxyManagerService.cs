@@ -109,14 +109,20 @@ public sealed class ProxyManagerService
 
         if (_settings.SetUserEnvironmentVariables)
         {
-            if (!SnapshotStore.Exists(_snapshotPath))
+            EnvironmentSnapshot? snapshot = SnapshotStore.Load(_snapshotPath);
+            if (snapshot is null)
             {
-                EnvironmentSnapshot snapshot = _scope.Capture(endpoint);
+                snapshot = _scope.Capture(endpoint);
                 SnapshotStore.Save(snapshot, _snapshotPath);
                 AppLog.Write("已记录环境变量原始值，还原时可精确恢复", LogLevel.Detail);
             }
 
-            _scope.Apply(endpoint);
+            snapshot.AppliedNoProxy ??= EnvironmentScope.MergeNoProxy(
+                snapshot.Values.TryGetValue(EnvironmentScope.NoProxyVariable, out string? originalNoProxy)
+                    ? originalNoProxy
+                    : null);
+
+            _scope.Apply(endpoint, snapshot.AppliedNoProxy);
             AppLog.Write($"已设置用户环境变量 = {endpoint.Url}", LogLevel.Success);
         }
         else

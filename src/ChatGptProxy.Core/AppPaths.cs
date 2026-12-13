@@ -21,5 +21,5 @@ public static class AppPaths
 
     /// <summary>当前进程的可执行文件（框架依赖发布时是 apphost 的 exe）。</summary>
     public static string ExecutablePath =>
-        Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "ChatGptProxy.App.exe");
+        Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "ChatGptProxy.exe");
 }

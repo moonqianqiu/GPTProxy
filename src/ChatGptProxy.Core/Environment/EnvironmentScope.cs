@@ -41,17 +41,44 @@ public sealed class EnvironmentScope
             snapshot.Values[name] = _store.Get(name);
         }
 
+        snapshot.AppliedNoProxy = MergeNoProxy(snapshot.Values[NoProxyVariable]);
+
         return snapshot;
     }
 
-    public void Apply(ProxyEndpoint endpoint)
+    /// <summary>把默认内网排除项追加到用户已有 NO_PROXY 之后，不覆盖用户自己的规则。</summary>
+    public static string MergeNoProxy(string? existing)
+    {
+        var items = new List<string>();
+
+        foreach (string item in (existing ?? string.Empty).Split(
+                     new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!items.Contains(item, StringComparer.OrdinalIgnoreCase))
+            {
+                items.Add(item);
+            }
+        }
+
+        foreach (string item in DefaultNoProxy.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!items.Contains(item, StringComparer.OrdinalIgnoreCase))
+            {
+                items.Add(item);
+            }
+        }
+
+        return string.Join(",", items);
+    }
+
+    public void Apply(ProxyEndpoint endpoint, string? noProxy = null)
     {
         foreach (string name in ProxyVariableNames)
         {
             _store.Set(name, endpoint.Url);
         }
 
-        _store.Set(NoProxyVariable, DefaultNoProxy);
+        _store.Set(NoProxyVariable, noProxy ?? DefaultNoProxy);
         _store.Broadcast();
     }
 
@@ -63,7 +90,9 @@ public sealed class EnvironmentScope
 
         foreach (string name in AllVariableNames)
         {
-            string ours = name == NoProxyVariable ? DefaultNoProxy : snapshot.ProxyUrl;
+            string ours = name == NoProxyVariable
+                ? snapshot.AppliedNoProxy ?? DefaultNoProxy
+                : snapshot.ProxyUrl;
             string? current = _store.Get(name);
             bool hasOriginal = snapshot.Values.TryGetValue(name, out string? original);
 

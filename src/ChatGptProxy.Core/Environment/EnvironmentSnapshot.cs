@@ -7,6 +7,9 @@ public sealed class EnvironmentSnapshot
 {
     public string ProxyUrl { get; set; } = string.Empty;
 
+    /// <summary>本次实际写入的 NO_PROXY（含用户原有条目），还原时用于判断是不是本工具写的。</summary>
+    public string? AppliedNoProxy { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.Now;
 
     public Dictionary<string, string?> Values { get; set; } = new(StringComparer.OrdinalIgnoreCase);

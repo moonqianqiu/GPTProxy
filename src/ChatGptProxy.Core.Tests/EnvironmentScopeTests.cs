@@ -70,6 +70,25 @@ public sealed class EnvironmentScopeTests
     }
 
     [Fact]
+    public void Capture_MergesUserNoProxyWithoutLosingRules()
+    {
+        var store = new FakeEnvironmentStore();
+        store.Values["NO_PROXY"] = "corp.local;*.internal";
+        var scope = new EnvironmentScope(store);
+
+        EnvironmentSnapshot snapshot = scope.Capture(Endpoint);
+        scope.Apply(Endpoint, snapshot.AppliedNoProxy);
+
+        string applied = store.Values["NO_PROXY"]!;
+        Assert.StartsWith("corp.local,*.internal,", applied);
+        Assert.Contains("127.0.0.1", applied);
+        Assert.Contains("192.168.0.0/16", applied);
+
+        scope.Restore(snapshot);
+        Assert.Equal("corp.local;*.internal", store.Values["NO_PROXY"]);
+    }
+
+    [Fact]
     public void Restore_KeepsValueChangedByUser()
     {
         var store = new FakeEnvironmentStore();

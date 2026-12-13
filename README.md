@@ -31,7 +31,7 @@ ChatGPT 桌面版内部有两套网络栈：Chromium 外壳只认系统代理或
 | 桌面 | 「ChatGPT（本地代理）.lnk」，指向本程序 `--launch` | 勾选时创建，还原时删除 |
 | `%LOCALAPPDATA%\ChatGptProxy` | `settings.json`、`environment-snapshot.json`、`app.log` | 常驻，删除目录即清理 |
 
-**关于环境变量**：它们是用户级变量，之后新启动的、主动读取环境变量代理的程序（git、npm、pip、curl、.NET、Rust 工具等）都会走这个代理；已在运行的程序、Windows 服务、系统更新和浏览器不受影响。`NO_PROXY` 默认包含本机与内网网段。关闭界面里的「写入用户环境变量」可以跳过这一步，但 ChatGPT 的部分请求可能无法联网。
+**关于环境变量**：它们是用户级变量，之后新启动的、主动读取环境变量代理的程序（git、npm、pip、curl、.NET、Rust 工具等）都会走这个代理；已在运行的程序、Windows 服务、系统更新和浏览器不受影响。`NO_PROXY` 会在保留你已有条目的基础上，追加本机与内网网段。关闭界面里的「写入用户环境变量」可以跳过这一步，但 ChatGPT 的部分请求可能无法联网。
 
 ## 使用
 
