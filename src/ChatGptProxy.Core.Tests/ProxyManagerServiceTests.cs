@@ -1,0 +1,249 @@
+using ChatGptProxy.Core;
+using ChatGptProxy.Core.Env;
+using Xunit;
+
+namespace ChatGptProxy.Core.Tests;
+
+internal sealed class FakeAppLocator : IAppLocator
+{
+    public InstalledApp? App { get; set; } = new InstalledApp
+    {
+        DisplayName = "ChatGPT",
+        FamilyName = "OpenAI.Codex_8wekyb3d8bbwe",
+        AppId = "App",
+        Version = "26.1.0.0",
+        InstallPath = @"C:\Fake\ChatGPT",
+        ExecutablePath = @"C:\Fake\ChatGPT\ChatGPT.exe"
+    };
+
+    public InstalledApp? Find() => App;
+}
+
+internal sealed class FakeActivator : IAppActivator
+{
+    public int Calls { get; private set; }
+
+    public string? LastAumid { get; private set; }
+
+    public string? LastArguments { get; private set; }
+
+    public void Activate(string aumid, string arguments)
+    {
+        Calls++;
+        LastAumid = aumid;
+        LastArguments = arguments;
+    }
+}
+
+internal sealed class FakeProcessController : IProcessController
+{
+    public bool Running { get; set; }
+
+    public bool RunningWithProxy { get; set; }
+
+    public int CloseCalls { get; private set; }
+
+    public int ActivateExistingCalls { get; private set; }
+
+    public int BringToFrontCalls { get; private set; }
+
+    public bool IsAnyRunning() => Running;
+
+    public bool IsAnyRunningWithProxy() => RunningWithProxy;
+
+    public void CloseAll(int waitMs)
+    {
+        CloseCalls++;
+        Running = false;
+        RunningWithProxy = false;
+    }
+
+    public void ActivateExisting(InstalledApp app, string proxyUrl) => ActivateExistingCalls++;
+
+    public void BringWindowToFront(int seconds) => BringToFrontCalls++;
+}
+
+internal sealed class FakeShortcutService : IShortcutService
+{
+    public int EnsureCalls { get; private set; }
+
+    public int DeleteCalls { get; private set; }
+
+    public bool DesktopShortcutExists { get; set; }
+
+    public void EnsureDesktopShortcut(string executablePath, string arguments) => EnsureCalls++;
+
+    public void DeleteDesktopShortcutIfOurs() => DeleteCalls++;
+}
+
+internal sealed class FakeProbe : IProxyProbe
+{
+    public bool PortOpen { get; set; } = true;
+
+    public bool IsPortOpen(ProxyEndpoint endpoint, int timeoutMs) => PortOpen;
+
+    public Task<ProbeResult> TestAsync(ProxyEndpoint endpoint, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new ProbeResult(PortOpen, PortOpen, 1, PortOpen ? "ok" : "closed"));
+}
+
+public sealed class ProxyManagerServiceTests : IDisposable
+{
+    private readonly string _snapshotPath;
+    private readonly FakeAppLocator _locator = new();
+    private readonly FakeActivator _activator = new();
+    private readonly FakeProcessController _processes = new();
+    private readonly FakeEnvironmentStore _environment = new();
+    private readonly FakeShortcutService _shortcuts = new();
+    private readonly FakeProbe _probe = new();
+    private readonly AppSettings _settings = new() { ProxyHost = "127.0.0.1", ProxyPort = 7897 };
+    private readonly ProxyManagerService _service;
+
+    public ProxyManagerServiceTests()
+    {
+        _snapshotPath = Path.Combine(Path.GetTempPath(), $"cgp-snapshot-{Guid.NewGuid():N}.json");
+        _service = new ProxyManagerService(
+            _settings, _locator, _activator, _processes, _environment, _shortcuts, _probe, _snapshotPath);
+    }
+
+    public void Dispose()
+    {
+        if (File.Exists(_snapshotPath))
+        {
+            File.Delete(_snapshotPath);
+        }
+    }
+
+    [Fact]
+    public void Launch_WhenPortClosed_ReturnsFailed()
+    {
+        _probe.PortOpen = false;
+
+        LaunchResult result = _service.Launch(restartUnproxied: false, createShortcut: true);
+
+        Assert.Equal(LaunchResultKind.Failed, result.Kind);
+        Assert.Equal(0, _activator.Calls);
+        Assert.Empty(_environment.Values);
+    }
+
+    [Fact]
+    public void Launch_WhenAppMissing_ReturnsFailed()
+    {
+        _locator.App = null;
+
+        LaunchResult result = _service.Launch(restartUnproxied: false, createShortcut: true);
+
+        Assert.Equal(LaunchResultKind.Failed, result.Kind);
+        Assert.Equal(0, _activator.Calls);
+    }
+
+    [Fact]
+    public void Launch_WritesEnvironmentActivatesAndCreatesShortcut()
+    {
+        LaunchResult result = _service.Launch(restartUnproxied: false, createShortcut: true);
+
+        Assert.Equal(LaunchResultKind.Launched, result.Kind);
+        Assert.Equal("http://127.0.0.1:7897", _environment.Values["HTTPS_PROXY"]);
+        Assert.Equal(EnvironmentScope.DefaultNoProxy, _environment.Values["NO_PROXY"]);
+        Assert.Equal("OpenAI.Codex_8wekyb3d8bbwe!App", _activator.LastAumid);
+        Assert.Equal("--proxy-server=http://127.0.0.1:7897", _activator.LastArguments);
+        Assert.Equal(1, _shortcuts.EnsureCalls);
+        Assert.Equal(1, _processes.BringToFrontCalls);
+        Assert.True(File.Exists(_snapshotPath));
+    }
+
+    [Fact]
+    public void Launch_SecondTime_KeepsOriginalSnapshot()
+    {
+        _environment.Values["HTTPS_PROXY"] = "http://corp:8080";
+
+        _service.Launch(false, false);
+        EnvironmentSnapshot? first = SnapshotStore.Load(_snapshotPath);
+        Assert.NotNull(first);
+        Assert.Equal("http://corp:8080", first!.Values["HTTPS_PROXY"]);
+
+        _settings.ProxyPort = 7898;
+        _service.Launch(false, false);
+
+        EnvironmentSnapshot? second = SnapshotStore.Load(_snapshotPath);
+        Assert.NotNull(second);
+        Assert.Equal("http://corp:8080", second!.Values["HTTPS_PROXY"]);
+        Assert.Equal("http://127.0.0.1:7897", second.ProxyUrl);
+    }
+
+    [Fact]
+    public void Launch_RunningWithoutProxy_NeedsRestart()
+    {
+        _processes.Running = true;
+        _processes.RunningWithProxy = false;
+
+        LaunchResult result = _service.Launch(restartUnproxied: false, createShortcut: false);
+
+        Assert.Equal(LaunchResultKind.NeedsRestart, result.Kind);
+        Assert.Equal(0, _processes.CloseCalls);
+        Assert.Equal(0, _activator.Calls);
+    }
+
+    [Fact]
+    public void Launch_RunningWithoutProxy_WithRestart_ClosesThenLaunches()
+    {
+        _processes.Running = true;
+        _processes.RunningWithProxy = false;
+
+        LaunchResult result = _service.Launch(restartUnproxied: true, createShortcut: false);
+
+        Assert.Equal(LaunchResultKind.Launched, result.Kind);
+        Assert.Equal(1, _processes.CloseCalls);
+        Assert.Equal(1, _activator.Calls);
+    }
+
+    [Fact]
+    public void Launch_RunningWithProxy_ActivatesExisting()
+    {
+        _processes.Running = true;
+        _processes.RunningWithProxy = true;
+
+        LaunchResult result = _service.Launch(restartUnproxied: false, createShortcut: false);
+
+        Assert.Equal(LaunchResultKind.AlreadyRunning, result.Kind);
+        Assert.Equal(1, _processes.ActivateExistingCalls);
+        Assert.Equal(0, _activator.Calls);
+    }
+
+    [Fact]
+    public void Launch_WhenEnvironmentDisabled_DoesNotTouchVariables()
+    {
+        _settings.SetUserEnvironmentVariables = false;
+
+        _service.Launch(false, false);
+
+        Assert.Empty(_environment.Values);
+        Assert.False(File.Exists(_snapshotPath));
+    }
+
+    [Fact]
+    public void Restore_RestoresOriginalEnvironmentAndCleansShortcut()
+    {
+        _environment.Values["HTTPS_PROXY"] = "http://corp:8080";
+        _service.Launch(false, true);
+
+        RestoreResult result = _service.Restore(closeApp: false);
+
+        Assert.True(result.Changed);
+        Assert.Equal("http://corp:8080", _environment.Values["HTTPS_PROXY"]);
+        Assert.False(_environment.Values.ContainsKey("HTTP_PROXY"));
+        Assert.Equal(1, _shortcuts.DeleteCalls);
+        Assert.False(File.Exists(_snapshotPath));
+    }
+
+    [Fact]
+    public void Restore_WithoutSnapshot_DeletesOnlyOurValues()
+    {
+        _environment.Values["HTTP_PROXY"] = "http://127.0.0.1:7897";
+        _environment.Values["HTTPS_PROXY"] = "http://other:1";
+
+        _service.Restore(closeApp: false);
+
+        Assert.False(_environment.Values.ContainsKey("HTTP_PROXY"));
+        Assert.Equal("http://other:1", _environment.Values["HTTPS_PROXY"]);
+    }
+}

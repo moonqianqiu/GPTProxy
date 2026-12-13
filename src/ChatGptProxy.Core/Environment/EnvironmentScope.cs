@@ -1,0 +1,142 @@
+namespace ChatGptProxy.Core.Env;
+
+public sealed record RestoreReport(bool Changed, IReadOnlyList<string> Actions);
+
+/// <summary>
+/// 用户级代理环境变量的写入与还原。
+/// 写入前调用 <see cref="Capture"/> 保存原值，还原时按快照恢复，
+/// 不再出现“只删等于本工具值、用户原值找不回”的问题。
+/// </summary>
+public sealed class EnvironmentScope
+{
+    public static readonly string[] ProxyVariableNames = { "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY" };
+
+    public const string NoProxyVariable = "NO_PROXY";
+
+    public const string DefaultNoProxy =
+        "localhost,127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16";
+
+    private static readonly string[] AllVariableNames =
+    {
+        "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"
+    };
+
+    private readonly IEnvironmentStore _store;
+
+    public EnvironmentScope(IEnvironmentStore store)
+    {
+        _store = store;
+    }
+
+    public EnvironmentSnapshot Capture(ProxyEndpoint endpoint)
+    {
+        var snapshot = new EnvironmentSnapshot
+        {
+            ProxyUrl = endpoint.Url,
+            CreatedAt = DateTimeOffset.Now
+        };
+
+        foreach (string name in AllVariableNames)
+        {
+            snapshot.Values[name] = _store.Get(name);
+        }
+
+        return snapshot;
+    }
+
+    public void Apply(ProxyEndpoint endpoint)
+    {
+        foreach (string name in ProxyVariableNames)
+        {
+            _store.Set(name, endpoint.Url);
+        }
+
+        _store.Set(NoProxyVariable, DefaultNoProxy);
+        _store.Broadcast();
+    }
+
+    /// <summary>按快照恢复。用户在本工具之外改过的值保持不动。</summary>
+    public RestoreReport Restore(EnvironmentSnapshot snapshot)
+    {
+        var actions = new List<string>();
+        bool changed = false;
+
+        foreach (string name in AllVariableNames)
+        {
+            string ours = name == NoProxyVariable ? DefaultNoProxy : snapshot.ProxyUrl;
+            string? current = _store.Get(name);
+            bool hasOriginal = snapshot.Values.TryGetValue(name, out string? original);
+
+            if (!hasOriginal || original is null)
+            {
+                if (current is not null && Equals(current, ours))
+                {
+                    _store.Delete(name);
+                    changed = true;
+                    actions.Add($"已删除 {name}");
+                }
+                else if (current is not null)
+                {
+                    actions.Add($"{name} 已被其它程序修改，保留现值");
+                }
+            }
+            else if (current is null || Equals(current, ours))
+            {
+                if (!Equals(current, original))
+                {
+                    _store.Set(name, original);
+                    changed = true;
+                    actions.Add($"已恢复 {name}");
+                }
+            }
+            else
+            {
+                actions.Add($"{name} 已被其它程序修改，保留现值");
+            }
+        }
+
+        if (changed)
+        {
+            _store.Broadcast();
+        }
+
+        return new RestoreReport(changed, actions);
+    }
+
+    /// <summary>没有快照时的兜底：只删除值等于本工具写入值的变量。</summary>
+    public RestoreReport RestoreByValue(ProxyEndpoint endpoint)
+    {
+        var actions = new List<string>();
+        bool changed = false;
+
+        foreach (string name in AllVariableNames)
+        {
+            string ours = name == NoProxyVariable ? DefaultNoProxy : endpoint.Url;
+            string? current = _store.Get(name);
+            if (current is not null && Equals(current, ours))
+            {
+                _store.Delete(name);
+                changed = true;
+                actions.Add($"已删除 {name}");
+            }
+        }
+
+        if (changed)
+        {
+            _store.Broadcast();
+        }
+
+        return new RestoreReport(changed, actions);
+    }
+
+    public bool Matches(ProxyEndpoint endpoint)
+    {
+        string? value = _store.Get("HTTPS_PROXY") ?? _store.Get("HTTP_PROXY");
+        return value is not null && Equals(value, endpoint.Url);
+    }
+
+    public string? CurrentProxyUrl => _store.Get("HTTPS_PROXY") ?? _store.Get("HTTP_PROXY");
+
+    private static bool Equals(string? left, string? right) =>
+        string.Equals(left?.Trim(), right?.Trim(), StringComparison.OrdinalIgnoreCase);
+}
