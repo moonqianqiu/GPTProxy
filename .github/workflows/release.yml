@@ -30,33 +30,51 @@ jobs:
       - name: Unit tests
         run: dotnet test src/ChatGptProxy.Core.Tests/ChatGptProxy.Core.Tests.csproj -c Release
 
-      - name: Publish
-        run: dotnet publish src/ChatGptProxy.App/ChatGptProxy.App.csproj -c Release -r win-x64 --self-contained false -o publish --no-restore
+      - name: Publish framework-dependent
+        run: dotnet publish src/ChatGptProxy.App/ChatGptProxy.App.csproj -c Release -r win-x64 --self-contained false -o publish-framework --no-restore
 
-      - name: Smoke test
+      - name: Publish self-contained single-file
+        run: dotnet publish src/ChatGptProxy.App/ChatGptProxy.App.csproj -c Release -r win-x64 --self-contained true -o publish-self-contained --no-restore -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+
+      - name: Smoke test framework-dependent
         shell: pwsh
         run: |
-          $publish = Join-Path $env:GITHUB_WORKSPACE "publish"
+          $publish = Join-Path $env:GITHUB_WORKSPACE "publish-framework"
           $exe = Join-Path $publish "ChatGptProxy.exe"
-
           $probe = Start-Process -FilePath $exe -ArgumentList "--test" -PassThru -Wait -WindowStyle Hidden
-          if ($probe.ExitCode -notin @(0, 2)) {
-            throw "启动冒烟失败，退出码 $($probe.ExitCode)"
-          }
-
+          if ($probe.ExitCode -notin @(0, 2)) { throw "框架依赖版启动冒烟失败，退出码 $($probe.ExitCode)" }
           $ui = Start-Process -FilePath $exe -ArgumentList "--ui-smoke" -PassThru -Wait
           if ($ui.ExitCode -ne 0) {
             Get-Content (Join-Path $publish "app.log") -ErrorAction SilentlyContinue
-            throw "UI 冒烟失败，退出码 $($ui.ExitCode)"
+            throw "框架依赖版 UI 冒烟失败，退出码 $($ui.ExitCode)"
+          }
+
+      - name: Smoke test self-contained single-file
+        shell: pwsh
+        run: |
+          $publish = Join-Path $env:GITHUB_WORKSPACE "publish-self-contained"
+          $exe = Join-Path $publish "ChatGptProxy.exe"
+          $probe = Start-Process -FilePath $exe -ArgumentList "--test" -PassThru -Wait -WindowStyle Hidden
+          if ($probe.ExitCode -notin @(0, 2)) { throw "自包含版启动冒烟失败，退出码 $($probe.ExitCode)" }
+          $ui = Start-Process -FilePath $exe -ArgumentList "--ui-smoke" -PassThru -Wait
+          if ($ui.ExitCode -ne 0) {
+            Get-Content (Join-Path $publish "app.log") -ErrorAction SilentlyContinue
+            throw "自包含版 UI 冒烟失败，退出码 $($ui.ExitCode)"
           }
 
       - name: Package
         shell: pwsh
         run: |
           $tag = $env:GITHUB_REF_NAME
-          Remove-Item "publish\app.log", "publish\app.log.old", "publish\settings.json", "publish\environment-snapshot.json" -ErrorAction SilentlyContinue
-          Remove-Item "publish\*.pdb" -ErrorAction SilentlyContinue
-          Compress-Archive -Path "publish\*" -DestinationPath "ChatGptProxy-win-x64-$tag.zip"
+          foreach ($dir in @("publish-framework", "publish-self-contained")) {
+            Remove-Item (Join-Path $dir "app.log") -ErrorAction SilentlyContinue
+            Remove-Item (Join-Path $dir "app.log.old") -ErrorAction SilentlyContinue
+            Remove-Item (Join-Path $dir "settings.json") -ErrorAction SilentlyContinue
+            Remove-Item (Join-Path $dir "environment-snapshot.json") -ErrorAction SilentlyContinue
+            Remove-Item (Join-Path $dir "*.pdb") -ErrorAction SilentlyContinue
+          }
+          Compress-Archive -Path "publish-framework\*" -DestinationPath "ChatGptProxy-win-x64-$tag.zip"
+          Compress-Archive -Path "publish-self-contained\*" -DestinationPath "ChatGptProxy-standalone-win-x64-$tag.zip"
 
       - name: Create GitHub Release
         shell: pwsh
@@ -65,5 +83,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $tag = $env:GITHUB_REF_NAME
-          $asset = "ChatGptProxy-win-x64-$tag.zip"
-          gh release create $tag $asset --title "ChatGPT 代理助手 $tag" --generate-notes
+          $framework = "ChatGptProxy-win-x64-$tag.zip"
+          $standalone = "ChatGptProxy-standalone-win-x64-$tag.zip"
+          gh release create $tag $framework $standalone --title "ChatGPT 代理助手 $tag" --generate-notes

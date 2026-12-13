@@ -3,10 +3,10 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="ChatGPT 代理助手"
-        Width="1000"
-        Height="760"
-        MinWidth="900"
-        MinHeight="680"
+        Width="960"
+        Height="690"
+        MinWidth="860"
+        MinHeight="650"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None"
         ResizeMode="CanResize"
@@ -196,7 +196,7 @@
                                        Foreground="{StaticResource TextTertiaryBrush}" />
                             <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,14,0,12" />
                             <CheckBox x:Name="EnvCheckBox"
-                                      Content="写入用户环境变量（HTTP_PROXY / HTTPS_PROXY）"
+                                      Content="写入用户环境变量（HTTP_PROXY / HTTPS_PROXY 等）"
                                       Checked="OnOptionChanged" Unchecked="OnOptionChanged" />
                             <TextBlock Text="修改代理地址后会自动保存；点击「测试连通性」或「重新检测」查看新地址状态。"
                                        FontSize="12" TextWrapping="Wrap" Margin="0,2,0,6"
