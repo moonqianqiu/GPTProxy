@@ -24,11 +24,14 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
       - name: Unit tests
         run: dotnet test src/ChatGptProxy.Core.Tests/ChatGptProxy.Core.Tests.csproj -c Release
 
       - name: Publish unpackaged app
-        run: dotnet publish src/ChatGptProxy.App/ChatGptProxy.App.csproj -c Release -p:Platform=x64 -o publish
+        run: msbuild src/ChatGptProxy.App/ChatGptProxy.App.csproj /restore /t:Publish /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:PublishDir=${{ github.workspace }}/publish/
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
