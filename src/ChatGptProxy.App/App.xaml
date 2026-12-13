@@ -191,7 +191,7 @@
 
             <Style TargetType="{x:Type TextBox}">
                 <Setter Property="Height" Value="35.2" />
-                <Setter Property="Padding" Value="12,5" />
+                <Setter Property="Padding" Value="12,4,12,5.6" />
                 <Setter Property="FontFamily" Value="Microsoft YaHei UI" />
                 <Setter Property="FontSize" Value="14.4" />
                 <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
