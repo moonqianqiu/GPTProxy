@@ -55,7 +55,7 @@ jobs:
         run: |
           $installer = Join-Path $env:RUNNER_TEMP "windowsappruntimeinstall-x64.exe"
           Invoke-WebRequest "https://aka.ms/windowsappsdk/1.7/latest/windowsappruntimeinstall-x64.exe" -OutFile $installer
-          $p = Start-Process -FilePath $installer -ArgumentList "/quiet" -PassThru -Wait
+          $p = Start-Process -FilePath $installer -ArgumentList "--quiet" -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "Windows App SDK Runtime 安装失败，退出码 $($p.ExitCode)" }
 
       - name: Smoke test app startup
