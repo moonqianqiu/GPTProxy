@@ -48,6 +48,20 @@ jobs:
             throw "app.log 未写入 exe 所在目录"
           }
 
+      - name: UI smoke test
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:GITHUB_WORKSPACE "publish\ChatGptProxy.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList "--ui-smoke" -PassThru -Wait
+          if ($p.ExitCode -ne 0) {
+            Get-Content (Join-Path $env:GITHUB_WORKSPACE "publish\app.log") -ErrorAction SilentlyContinue
+            throw "UI 冒烟测试失败，退出码 $($p.ExitCode)"
+          }
+          $log = Get-Content (Join-Path $env:GITHUB_WORKSPACE "publish\app.log") -Raw
+          if ($log -notmatch "UI smoke") {
+            throw "UI 冒烟日志缺失"
+          }
+
       - name: Package release asset
         shell: pwsh
         run: |

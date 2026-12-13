@@ -12,6 +12,11 @@ on:
         type: boolean
         required: false
         default: false
+      trim_build:
+        description: "体积实验：.NET 自包含 + PublishTrimmed"
+        type: boolean
+        required: false
+        default: false
 
 jobs:
   windows:
@@ -37,7 +42,7 @@ jobs:
 
       - name: Publish unpackaged app
         if: github.event_name != 'pull_request'
-        run: msbuild src/ChatGptProxy.App/ChatGptProxy.App.csproj /restore /t:Publish /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:PublishDir=${{ github.workspace }}/publish/
+        run: msbuild src/ChatGptProxy.App/ChatGptProxy.App.csproj /restore /t:Publish /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:TrimBuild=${{ inputs.trim_build }} /p:PublishDir=${{ github.workspace }}/publish/
 
       - name: Smoke test app startup
         if: github.event_name != 'pull_request'
@@ -53,6 +58,21 @@ jobs:
           }
           if (-not (Test-Path (Join-Path $env:GITHUB_WORKSPACE "publish\app.log"))) {
             throw "app.log 未写入 exe 所在目录"
+          }
+
+      - name: UI smoke test
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:GITHUB_WORKSPACE "publish\ChatGptProxy.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList "--ui-smoke" -PassThru -Wait
+          if ($p.ExitCode -ne 0) {
+            Get-Content (Join-Path $env:GITHUB_WORKSPACE "publish\app.log") -ErrorAction SilentlyContinue
+            throw "UI 冒烟测试失败，退出码 $($p.ExitCode)"
+          }
+          $log = Get-Content (Join-Path $env:GITHUB_WORKSPACE "publish\app.log") -Raw
+          if ($log -notmatch "UI smoke") {
+            throw "UI 冒烟日志缺失"
           }
 
       - name: Upload artifact (manual only)

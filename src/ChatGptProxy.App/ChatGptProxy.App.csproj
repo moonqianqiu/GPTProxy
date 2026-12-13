@@ -13,6 +13,10 @@
     <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>false</SelfContained>
+    <!-- 体积实验：-p:TrimBuild=true 时改为 .NET 自包含并开启裁剪；稳定后再决定是否设为默认。 -->
+    <SelfContained Condition="'$(TrimBuild)' == 'true'">true</SelfContained>
+    <PublishTrimmed Condition="'$(TrimBuild)' == 'true'">true</PublishTrimmed>
+    <TrimMode Condition="'$(TrimBuild)' == 'true'">partial</TrimMode>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Version>2.0.0</Version>

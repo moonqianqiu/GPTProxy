@@ -1,6 +1,8 @@
 using ChatGptProxy.Core;
 using Microsoft.UI;
 using Microsoft.UI.Composition.SystemBackdrops;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -16,9 +18,11 @@ public sealed partial class MainWindow : Window
     private static readonly SolidColorBrush NeutralBrush = new(Windows.UI.Color.FromArgb(255, 140, 140, 140));
 
     private readonly ProxyManagerService _service;
+    private readonly DispatcherQueueTimer _settingsSaveTimer;
     private string? _startupMessage;
     private StatusSnapshot? _lastStatus;
     private bool _busy;
+    private bool _loadingSettings;
 
     public MainWindow()
         : this(null)
@@ -35,6 +39,11 @@ public sealed partial class MainWindow : Window
         AppLog.Entry += OnLogEntry;
         Closed += OnClosed;
 
+        _settingsSaveTimer = DispatcherQueue.CreateTimer();
+        _settingsSaveTimer.Interval = TimeSpan.FromMilliseconds(500);
+        _settingsSaveTimer.IsRepeating = false;
+        _settingsSaveTimer.Tick += (_, _) => SaveSettingsFromUi(showError: false);
+
         ConfigureWindow();
         LoadSettingsToUi();
 
@@ -49,7 +58,7 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            AppWindow.Resize(new SizeInt32(960, 720));
+            AppWindow.Resize(new SizeInt32(1000, 760));
         }
         catch
         {
@@ -79,10 +88,12 @@ public sealed partial class MainWindow : Window
     private void LoadSettingsToUi()
     {
         AppSettings settings = _service.Settings;
+        _loadingSettings = true;
         HostBox.Text = settings.ProxyHost;
         PortBox.Text = settings.ProxyPort.ToString();
         EnvCheckBox.IsChecked = settings.SetUserEnvironmentVariables;
         ShortcutCheckBox.IsChecked = settings.CreateDesktopShortcut;
+        _loadingSettings = false;
 
         Version? version = typeof(App).Assembly.GetName().Version;
         VersionText.Text = version is null ? "v2.0" : $"v{version.Major}.{version.Minor}";
@@ -90,6 +101,14 @@ public sealed partial class MainWindow : Window
 
     private async void OnRootLoaded(object sender, RoutedEventArgs e)
     {
+        if (App.IsUiSmoke)
+        {
+            await RunUiSmokeAsync();
+            return;
+        }
+
+        ResizeWindowForDpi();
+
         if (_startupMessage is null)
         {
             return;
@@ -98,6 +117,45 @@ public sealed partial class MainWindow : Window
         string message = _startupMessage;
         _startupMessage = null;
         await ShowMessageAsync(message);
+    }
+
+    /// <summary>按当前 DPI 换算目标尺寸，并限制在屏幕工作区内，避免高缩放下窗口显得过小。</summary>
+    private void ResizeWindowForDpi()
+    {
+        double scale = RootGrid.XamlRoot?.RasterizationScale ?? 1.0;
+        int width = (int)Math.Round(1000 * scale);
+        int height = (int)Math.Round(760 * scale);
+
+        try
+        {
+            DisplayArea area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
+            RectInt32 work = area.WorkArea;
+            width = Math.Min(width, (int)(work.Width * 0.92));
+            height = Math.Min(height, (int)(work.Height * 0.92));
+
+            int x = work.X + Math.Max(0, (work.Width - width) / 2);
+            int y = work.Y + Math.Max(0, (work.Height - height) / 2);
+            AppWindow.MoveAndResize(new RectInt32(x, y, width, height));
+        }
+        catch
+        {
+            try
+            {
+                AppWindow.Resize(new SizeInt32(width, height));
+            }
+            catch
+            {
+                // 远程桌面等环境可能拒绝调整窗口
+            }
+        }
+    }
+
+    private async Task RunUiSmokeAsync()
+    {
+        await Task.Delay(1200);
+        AppLog.Write("UI smoke：主窗口已创建并完成加载", LogLevel.Success);
+        Close();
+        Environment.Exit(0);
     }
 
     private async Task RefreshAsync()
@@ -215,11 +273,51 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void OnEndpointTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_loadingSettings)
+        {
+            return;
+        }
+
+        TestResultText.Text = "尚未测试";
+        SettingsStateText.Text = "修改待保存…";
+
+        _settingsSaveTimer.Stop();
+        _settingsSaveTimer.Start();
+    }
+
+    private void OnOptionChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings)
+        {
+            return;
+        }
+
+        SaveSettingsFromUi(showError: false);
+    }
+
     private bool TryApplySettingsFromUi()
+    {
+        if (!SaveSettingsFromUi(showError: true))
+        {
+            return false;
+        }
+
+        HostBox.Text = _service.Settings.ProxyHost;
+        PortBox.Text = _service.Settings.ProxyPort.ToString();
+        return true;
+    }
+
+    private bool SaveSettingsFromUi(bool showError)
     {
         if (!ProxyEndpoint.TryCreate(HostBox.Text, PortBox.Text, out ProxyEndpoint endpoint))
         {
-            _ = ShowMessageAsync("代理地址格式不正确：主机不能包含空格或斜杠，端口需在 1-65535 之间。");
+            if (showError)
+            {
+                _ = ShowMessageAsync("代理地址格式不正确：主机不能包含空格或斜杠，端口需在 1-65535 之间。");
+            }
+
             return false;
         }
 
@@ -232,15 +330,20 @@ public sealed partial class MainWindow : Window
         try
         {
             settings.Save();
+            SettingsStateText.Text = "设置已保存";
+            return true;
         }
         catch (Exception ex)
         {
             AppLog.Write("保存设置失败：" + ex.Message, LogLevel.Warn);
-        }
+            if (showError)
+            {
+                _ = ShowMessageAsync("设置无法保存到程序目录，请把 ChatGptProxy.exe 放到有写入权限的文件夹。");
+            }
 
-        HostBox.Text = endpoint.Host;
-        PortBox.Text = endpoint.Port.ToString();
-        return true;
+            SettingsStateText.Text = "保存失败";
+            return false;
+        }
     }
 
     private async void OnTestClick(object sender, RoutedEventArgs e)
@@ -282,6 +385,8 @@ public sealed partial class MainWindow : Window
         {
             SetBusy(false, "测试完成");
         }
+
+        await RefreshAsync();
     }
 
     private async void OnLaunchClick(object sender, RoutedEventArgs e)

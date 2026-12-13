@@ -40,9 +40,10 @@ public sealed class CommandLineOptionsTests
     [Fact]
     public void Parse_IsCaseInsensitive_AndIgnoresUnknown()
     {
-        CommandLineOptions options = CommandLineOptions.Parse(new[] { "--LAUNCH", "--unknown", "--test" });
+        CommandLineOptions options = CommandLineOptions.Parse(new[] { "--LAUNCH", "--unknown", "--test", "--ui-smoke" });
         Assert.True(options.Launch);
         Assert.True(options.Test);
+        Assert.True(options.UiSmoke);
     }
 
     [Fact]
@@ -51,6 +52,7 @@ public sealed class CommandLineOptionsTests
         CommandLineOptions options = CommandLineOptions.Parse(Array.Empty<string>());
         Assert.False(options.Launch);
         Assert.False(options.Test);
+        Assert.False(options.UiSmoke);
     }
 }
 

@@ -11,6 +11,8 @@ public partial class App : Application
 
     public static ProxyManagerService Service { get; private set; } = null!;
 
+    public static bool IsUiSmoke { get; private set; }
+
     public App()
     {
         InitializeComponent();
@@ -23,6 +25,7 @@ public partial class App : Application
         Service = ProxyManagerService.Create(Settings);
 
         CommandLineOptions options = CommandLineOptions.Parse(Environment.GetCommandLineArgs().Skip(1));
+        IsUiSmoke = options.UiSmoke;
 
         if (options.Test)
         {
@@ -56,6 +59,12 @@ public partial class App : Application
     private static void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
     {
         AppLog.Write("未处理异常：" + e.Exception, LogLevel.Error);
+
+        if (IsUiSmoke)
+        {
+            Environment.Exit(3);
+        }
+
         e.Handled = true;
     }
 }

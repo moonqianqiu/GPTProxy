@@ -7,7 +7,7 @@
     mc:Ignorable="d"
     Title="ChatGPT 代理助手">
 
-    <Grid x:Name="RootGrid" Background="Transparent">
+    <Grid x:Name="RootGrid" Background="Transparent" UseLayoutRounding="True">
         <Grid.RowDefinitions>
             <RowDefinition Height="48" />
             <RowDefinition Height="*" />
@@ -29,8 +29,9 @@
             </StackPanel>
         </Grid>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="28,8,28,28" Spacing="16">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                      Padding="0,0,6,0">
+            <StackPanel Margin="24,8,24,24" Spacing="14">
 
                 <!-- 状态区 -->
                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
@@ -85,7 +86,7 @@
                         <StackPanel Grid.Column="2" Spacing="8" VerticalAlignment="Top">
                             <ProgressRing x:Name="BusyRing" Width="22" Height="22" IsActive="False" Visibility="Collapsed"
                                           HorizontalAlignment="Center" />
-                            <Button x:Name="RefreshButton" Content="重新检测" />
+                            <Button x:Name="RefreshButton" Content="重新检测" Click="OnRefreshClick" />
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -108,25 +109,34 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="116" />
                                 </Grid.ColumnDefinitions>
-                                <TextBox x:Name="HostBox" Header="主机" PlaceholderText="127.0.0.1" />
-                                <TextBox x:Name="PortBox" Grid.Column="1" Header="端口" InputScope="Number" MaxLength="5" />
+                                <TextBox x:Name="HostBox" Header="主机" PlaceholderText="127.0.0.1"
+                                         TextChanged="OnEndpointTextChanged" />
+                                <TextBox x:Name="PortBox" Grid.Column="1" Header="端口" InputScope="Number" MaxLength="5"
+                                         TextChanged="OnEndpointTextChanged" />
                             </Grid>
                             <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <Button x:Name="TestButton" Content="测试连通性" />
+                                <Button x:Name="TestButton" Content="测试连通性" Click="OnTestClick" />
                                 <TextBlock x:Name="TestResultText" Grid.Column="1" Text="尚未测试"
                                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </Grid>
+                            <TextBlock x:Name="SettingsStateText" Text="设置会自动保存"
+                                       FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                             <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                            <CheckBox x:Name="EnvCheckBox" Content="写入用户环境变量（HTTP_PROXY / HTTPS_PROXY）" />
+                            <CheckBox x:Name="EnvCheckBox" Content="写入用户环境变量（HTTP_PROXY / HTTPS_PROXY）"
+                                      Checked="OnOptionChanged" Unchecked="OnOptionChanged" />
+                            <TextBlock x:Name="SaveHintText" Text="修改代理地址后会自动保存；点击「测试连通性」或「重新检测」查看新地址状态。"
+                                       FontSize="12" TextWrapping="Wrap" MaxWidth="520"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <TextBlock Text="会影响之后新启动且读取代理配置的命令行程序（git / npm / pip / curl 等）；已运行的程序、服务和浏览器不受影响。点击「还原」按原始值恢复。"
                                        FontSize="12" TextWrapping="Wrap" MaxWidth="520"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <CheckBox x:Name="ShortcutCheckBox" Content="在桌面创建「ChatGPT（本地代理）」快捷方式" />
+                            <CheckBox x:Name="ShortcutCheckBox" Content="在桌面创建「ChatGPT（本地代理）」快捷方式"
+                                      Checked="OnOptionChanged" Unchecked="OnOptionChanged" />
                         </StackPanel>
                     </Border>
 
@@ -182,8 +192,10 @@
                             <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
                             <Button x:Name="LaunchButton" Content="启动 ChatGPT" Height="42"
-                                    HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" />
-                            <Button x:Name="RestoreButton" Content="还原（清理环境变量）" HorizontalAlignment="Stretch" />
+                                    HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}"
+                                    Click="OnLaunchClick" />
+                            <Button x:Name="RestoreButton" Content="还原（清理环境变量）"
+                                    HorizontalAlignment="Stretch" Click="OnRestoreClick" />
                             <TextBlock x:Name="HintText" Text="就绪" FontSize="12" TextWrapping="Wrap"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
