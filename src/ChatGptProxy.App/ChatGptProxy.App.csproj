@@ -12,7 +12,7 @@
     <SelfContained>false</SelfContained>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>2.1.9</Version>
+    <Version>2.1.10</Version>
   </PropertyGroup>
 
   <ItemGroup>
