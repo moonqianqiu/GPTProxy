@@ -6,48 +6,54 @@ namespace GPTProxy.Core.Tests;
 public sealed class ShortcutIconTests
 {
     [Fact]
-    public void ShortcutIconFor_ReturnsNull_WhenAppHasNeitherExeNorAumid()
+    public void ShortcutIcon_ReleasesBundledIconToDisk()
     {
-        ChatGptIconProvider provider = new();
-
-        Assert.Null(provider.ShortcutIconFor(null));
-        Assert.Null(provider.ShortcutIconFor(new InstalledApp()));
-    }
-
-    [Fact]
-    public void ShortcutIconFor_ReturnsNull_WhenExecutableMissing()
-    {
-        ChatGptIconProvider provider = new();
-
-        string? icon = provider.ShortcutIconFor(new InstalledApp
+        string path = AppPaths.ShortcutIconFile;
+        if (File.Exists(path))
         {
-            ExecutablePath = Path.Combine(Path.GetTempPath(), "not-here-" + Guid.NewGuid().ToString("N") + ".exe")
-        });
-
-        Assert.Null(icon);
-    }
-
-    [Fact]
-    public void ShortcutIconFor_ExtractsIconFromRealExecutable()
-    {
-        // 需要真正的 Windows API（PrivateExtractIcons + Icon.Save），Linux 上跳过
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
+            File.Delete(path);
         }
 
-        string executable = Path.Combine(Environment.SystemDirectory, "notepad.exe");
-        Assert.True(File.Exists(executable), "缺少用于测试的系统程序");
+        BundledShortcutIcon provider = new();
+        string? icon = provider.ShortcutIcon();
 
-        ChatGptIconProvider provider = new();
-        string? icon = provider.ShortcutIconFor(new InstalledApp { ExecutablePath = executable });
+        Assert.Equal(path, icon);
+        Assert.True(File.Exists(path), "图标应释放到程序目录");
+        Assert.True(new FileInfo(path).Length > 1000, "多尺寸 ico 不应是个空壳");
 
-        Assert.NotNull(icon);
-        Assert.True(new FileInfo(icon!).Length > 0, "生成的 ico 不应为空文件");
+        // 第二次走缓存，不重复写
+        Assert.Equal(icon, provider.ShortcutIcon());
+    }
 
-        // 第二次取的是缓存，不应重复生成
-        Assert.Equal(icon, provider.ShortcutIconFor(new InstalledApp { ExecutablePath = executable }));
+    [Fact]
+    public void ShortcutIcon_ReplacesStaleFileFromOlderVersion()
+    {
+        string path = AppPaths.ShortcutIconFile;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, new byte[] { 1, 2, 3 });
 
-        File.Delete(icon!);
+        BundledShortcutIcon provider = new();
+        Assert.Equal(path, provider.ShortcutIcon());
+
+        // 旧版本留下的图标尺寸不对，应被内置的多尺寸图标覆盖
+        Assert.True(new FileInfo(path).Length > 1000);
+    }
+
+    [Fact]
+    public void ShortcutIcon_LeavesUpToDateFileUntouched()
+    {
+        string path = AppPaths.ShortcutIconFile;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if (File.Exists(path))
+        {
+            File.Delete(path);
+        }
+
+        new BundledShortcutIcon().ShortcutIcon();
+        DateTime stamp = File.GetLastWriteTimeUtc(path);
+
+        new BundledShortcutIcon().ShortcutIcon();
+
+        Assert.Equal(stamp, File.GetLastWriteTimeUtc(path));
     }
 }

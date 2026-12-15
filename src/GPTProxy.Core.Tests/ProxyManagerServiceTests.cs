@@ -78,7 +78,7 @@ internal sealed class FakeIconProvider : IIconProvider
 {
     public string? IconFile { get; set; } = "/tmp/chatgpt-icon.ico";
 
-    public string? ShortcutIconFor(InstalledApp? app) => IconFile;
+    public string? ShortcutIcon() => IconFile;
 }
 
 internal sealed class FakeShortcutService : IShortcutService
@@ -89,6 +89,8 @@ internal sealed class FakeShortcutService : IShortcutService
 
     public int DeleteCalls { get; private set; }
 
+    public int RefreshIconCalls { get; private set; }
+
     public bool DesktopShortcutExists { get; set; }
 
     public bool OwnsDesktopShortcut => DesktopShortcutExists;
@@ -98,6 +100,8 @@ internal sealed class FakeShortcutService : IShortcutService
         EnsureCalls++;
         LastIconPath = iconPath;
     }
+
+    public void RefreshIconIfNeeded(string executablePath, string? iconPath) => RefreshIconCalls++;
 
     public void DeleteDesktopShortcutIfOurs()
     {

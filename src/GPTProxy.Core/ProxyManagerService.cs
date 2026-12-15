@@ -80,7 +80,7 @@ public sealed class ProxyManagerService
         _shortcuts = shortcuts;
         _probe = probe;
         _launcher = launcher ?? new ShellProcessLauncher();
-        _icons = icons ?? new ChatGptIconProvider();
+        _icons = icons ?? new BundledShortcutIcon();
         _snapshotPath = snapshotPath;
     }
 
@@ -140,9 +140,13 @@ public sealed class ProxyManagerService
     {
         // 快捷方式显示 ChatGPT 自己的图标；提取不到时退回本程序图标
         _shortcuts.EnsureDesktopShortcut(
-            AppPaths.ExecutablePath, "--launch", _icons.ShortcutIconFor(_locator.Find()));
+            AppPaths.ExecutablePath, "--launch", _icons.ShortcutIcon());
         AppLog.Write("已创建桌面快捷方式：" + AppPaths.DesktopShortcutName, LogLevel.Success);
     }
+
+    /// <summary>老版本创建的快捷方式图标可能是从 exe 抠出来的模糊图，换成内置的那份。</summary>
+    public void RefreshShortcutIcon() =>
+        _shortcuts.RefreshIconIfNeeded(AppPaths.ExecutablePath, _icons.ShortcutIcon());
 
     /// <summary>只删除指向本程序的快捷方式，返回是否真的删掉了。</summary>
     public bool RemoveDesktopShortcut()

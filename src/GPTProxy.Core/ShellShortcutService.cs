@@ -12,6 +12,9 @@ public interface IShortcutService
     /// <summary>仅当桌面快捷方式指向本程序时才删除；顺带清掉改名之前留下的旧快捷方式。</summary>
     void DeleteDesktopShortcutIfOurs();
 
+    /// <summary>快捷方式已存在但图标不是期望的那份时，只更新图标，不新建、不改变指向。</summary>
+    void RefreshIconIfNeeded(string executablePath, string? iconPath);
+
     bool DesktopShortcutExists { get; }
 
     /// <summary>桌面快捷方式存在且指向本程序。</summary>
@@ -56,6 +59,35 @@ public sealed class ShellShortcutService : IShortcutService
     {
         TryDelete(AppPaths.DesktopShortcut, AppPaths.ExecutablePath);
         DeleteLegacyShortcuts(AppPaths.ExecutablePath);
+    }
+
+    public void RefreshIconIfNeeded(string executablePath, string? iconPath)
+    {
+        if (string.IsNullOrEmpty(iconPath) ||
+            !File.Exists(AppPaths.DesktopShortcut) ||
+            IconIs(AppPaths.DesktopShortcut, iconPath!))
+        {
+            return;
+        }
+
+        if (!PointsTo(AppPaths.DesktopShortcut, executablePath))
+        {
+            return;
+        }
+
+        try
+        {
+            WithShortcut(AppPaths.DesktopShortcut, shortcut =>
+            {
+                shortcut.GetType().InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut,
+                    new object[] { iconPath! });
+                shortcut.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
+            });
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("刷新快捷方式图标失败：" + ex.Message, LogLevel.Detail);
+        }
     }
 
     private static void DeleteLegacyShortcuts(string executablePath)
