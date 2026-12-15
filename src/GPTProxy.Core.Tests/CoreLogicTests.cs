@@ -1,7 +1,7 @@
-using ChatGptProxy.Core;
+using GPTProxy.Core;
 using Xunit;
 
-namespace ChatGptProxy.Core.Tests;
+namespace GPTProxy.Core.Tests;
 
 public sealed class ProxyEndpointTests
 {
@@ -119,8 +119,7 @@ public sealed class AppSettingsTests
             {
                 ProxyHost = "10.0.0.5",
                 ProxyPort = 1080,
-                SetUserEnvironmentVariables = false,
-                CreateDesktopShortcut = false
+                SetUserEnvironmentVariables = false
             };
 
             settings.Save(path);
@@ -129,7 +128,6 @@ public sealed class AppSettingsTests
             Assert.Equal("10.0.0.5", loaded.ProxyHost);
             Assert.Equal(1080, loaded.ProxyPort);
             Assert.False(loaded.SetUserEnvironmentVariables);
-            Assert.False(loaded.CreateDesktopShortcut);
         }
         finally
         {

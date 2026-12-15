@@ -2,11 +2,11 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ChatGptProxy.Core", "src\ChatGptProxy.Core\ChatGptProxy.Core.csproj", "{7F3A0E1C-2B4D-4C5E-9F6A-1B2C3D4E5F60}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GPTProxy.Core", "src\GPTProxy.Core\GPTProxy.Core.csproj", "{7F3A0E1C-2B4D-4C5E-9F6A-1B2C3D4E5F60}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ChatGptProxy.App", "src\ChatGptProxy.App\ChatGptProxy.App.csproj", "{8A4B1F2D-3C5E-4D6F-0A7B-2C3D4E5F6071}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GPTProxy.App", "src\GPTProxy.App\GPTProxy.App.csproj", "{8A4B1F2D-3C5E-4D6F-0A7B-2C3D4E5F6071}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ChatGptProxy.Core.Tests", "src\ChatGptProxy.Core.Tests\ChatGptProxy.Core.Tests.csproj", "{9B5C2A3E-4D6F-4E70-1B8C-3D4E5F607182}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GPTProxy.Core.Tests", "src\GPTProxy.Core.Tests\GPTProxy.Core.Tests.csproj", "{9B5C2A3E-4D6F-4E70-1B8C-3D4E5F607182}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

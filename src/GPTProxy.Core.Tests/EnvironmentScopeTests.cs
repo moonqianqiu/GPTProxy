@@ -1,7 +1,7 @@
-using ChatGptProxy.Core.Env;
+using GPTProxy.Core.Env;
 using Xunit;
 
-namespace ChatGptProxy.Core.Tests;
+namespace GPTProxy.Core.Tests;
 
 internal sealed class FakeEnvironmentStore : IEnvironmentStore
 {

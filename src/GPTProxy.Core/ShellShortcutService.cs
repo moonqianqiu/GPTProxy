@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
-namespace ChatGptProxy.Core;
+namespace GPTProxy.Core;
 
 public interface IShortcutService
 {
@@ -13,12 +13,18 @@ public interface IShortcutService
     void DeleteDesktopShortcutIfOurs();
 
     bool DesktopShortcutExists { get; }
+
+    /// <summary>桌面快捷方式存在且指向本程序。</summary>
+    bool OwnsDesktopShortcut { get; }
 }
 
 [SupportedOSPlatform("windows")]
 public sealed class ShellShortcutService : IShortcutService
 {
     public bool DesktopShortcutExists => File.Exists(AppPaths.DesktopShortcut);
+
+    public bool OwnsDesktopShortcut => File.Exists(AppPaths.DesktopShortcut) &&
+                                       PointsTo(AppPaths.ExecutablePath);
 
     public void EnsureDesktopShortcut(string executablePath, string arguments)
     {

@@ -6,9 +6,9 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
-using ChatGptProxy.Core;
+using GPTProxy.Core;
 
-namespace ChatGptProxy.App;
+namespace GPTProxy.App;
 
 public partial class MainWindow : Window
 {
@@ -103,6 +103,10 @@ public partial class MainWindow : Window
 
     private int _refitPass;
 
+    private bool _canClean;
+
+    private bool _hasShortcut;
+
     /// <summary>按内容高度调整窗口，避免底部留白或出现滚动条。</summary>
     private void RefitHeight()
     {
@@ -178,8 +182,6 @@ public partial class MainWindow : Window
         _loadingSettings = true;
         HostBox.Text = settings.ProxyHost;
         PortBox.Text = settings.ProxyPort.ToString();
-        EnvCheckBox.IsChecked = settings.SetUserEnvironmentVariables;
-        ShortcutCheckBox.IsChecked = settings.CreateDesktopShortcut;
         _loadingSettings = false;
 
         Version? version = typeof(App).Assembly.GetName().Version;
@@ -249,6 +251,14 @@ public partial class MainWindow : Window
             RunValueText.Text = "运行中 · 未走代理";
         }
 
+        _canClean = status.HasResidue;
+        _hasShortcut = status.HasShortcut;
+        RestoreButton.IsEnabled = !_busy && _canClean;
+        ShortcutButton.Content = _hasShortcut ? "移除桌面快捷方式" : "创建桌面快捷方式";
+        RestoreButton.ToolTip = _canClean
+            ? "按快照还原残留的环境变量，并删除本工具创建的快捷方式"
+            : "没有需要清理的环境变量或快捷方式";
+
         if (app is null)
         {
             SetHero(DangerBrush, "\uE783", "未找到 ChatGPT 桌面版",
@@ -295,7 +305,8 @@ public partial class MainWindow : Window
         BusyBar.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
 
         LaunchButton.IsEnabled = !busy;
-        RestoreButton.IsEnabled = !busy;
+        RestoreButton.IsEnabled = !busy && _canClean;
+        ShortcutButton.IsEnabled = !busy;
         TestButton.IsEnabled = !busy;
         RefreshButton.IsEnabled = !busy;
 
@@ -330,16 +341,6 @@ public partial class MainWindow : Window
         _settingsSaveTimer.Start();
     }
 
-    private void OnOptionChanged(object sender, RoutedEventArgs e)
-    {
-        if (_loadingSettings)
-        {
-            return;
-        }
-
-        SaveSettingsFromUi(showError: false);
-    }
-
     private bool TryApplySettingsFromUi()
     {
         if (!SaveSettingsFromUi(showError: true))
@@ -367,8 +368,6 @@ public partial class MainWindow : Window
         AppSettings settings = _service.Settings;
         settings.ProxyHost = endpoint.Host;
         settings.ProxyPort = endpoint.Port;
-        settings.SetUserEnvironmentVariables = EnvCheckBox.IsChecked == true;
-        settings.CreateDesktopShortcut = ShortcutCheckBox.IsChecked == true;
 
         try
         {
@@ -381,7 +380,7 @@ public partial class MainWindow : Window
             AppLog.Write("保存设置失败：" + ex.Message, LogLevel.Warn);
             if (showError)
             {
-                ShowMessage("设置无法保存到程序目录，请把 ChatGptProxy.exe 放到有写入权限的文件夹。");
+                ShowMessage("设置无法保存到程序目录，请把 GPTProxy.exe 放到有写入权限的文件夹。");
             }
 
             SettingsStateText.Text = "保存失败";
@@ -440,7 +439,7 @@ public partial class MainWindow : Window
         }
 
         SetBusy(true, "正在启动 ChatGPT…");
-        LaunchResult result = await Task.Run(() => _service.Launch(restartUnproxied: false, createShortcut: true));
+        LaunchResult result = await Task.Run(() => _service.Launch(restartUnproxied: false));
         SetBusy(false, result.Message);
 
         if (result.Kind == LaunchResultKind.NeedsRestart)
@@ -455,7 +454,7 @@ public partial class MainWindow : Window
             if (answer == MessageBoxResult.Yes)
             {
                 SetBusy(true, "正在重启 ChatGPT…");
-                result = await Task.Run(() => _service.Launch(restartUnproxied: true, createShortcut: true));
+                result = await Task.Run(() => _service.Launch(restartUnproxied: true));
                 SetBusy(false, result.Message);
             }
         }
@@ -508,6 +507,54 @@ public partial class MainWindow : Window
         await RefreshAsync();
     }
 
+    private async void OnShortcutClick(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        SetBusy(true, _hasShortcut ? "正在移除快捷方式…" : "正在创建快捷方式…");
+
+        string message = await Task.Run(() =>
+        {
+            try
+            {
+                if (_service.RemoveDesktopShortcut())
+                {
+                    return "已移除桌面快捷方式。";
+                }
+
+                _service.CreateDesktopShortcut();
+                return "已创建桌面快捷方式「GPTProxy（本地代理）」，点击它即可带代理启动。";
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write("操作桌面快捷方式失败：" + ex.Message, LogLevel.Error);
+                return "操作桌面快捷方式失败：" + ex.Message;
+            }
+        });
+
+        SetBusy(false, message);
+        await RefreshAsync();
+    }
+
+    private void OnHelpClick(object sender, RoutedEventArgs e)
+    {
+        ShowMessage(
+            "环境变量\n" +
+            "启动 ChatGPT 时，本工具会临时把 HTTP_PROXY、HTTPS_PROXY、ALL_PROXY、NO_PROXY 指向你填写的代理" +
+            "（Microsoft Store 安装版写入用户环境变量，独立安装版直接注入 ChatGPT 子进程），" +
+            "让 ChatGPT 内部的 Rust、Node 组件也能联网。ChatGPT 进程创建完成后立即按原始值还原，" +
+            "变量只在启动那一瞬间存在，不会影响之后打开的命令行程序。\n\n" +
+            "桌面快捷方式\n" +
+            "「GPTProxy（本地代理）」只在本工具里创建和移除，不会动系统里其它 ChatGPT 快捷方式。" +
+            "用它启动等价于打开本程序并自动点击「启动 ChatGPT」。\n\n" +
+            "清理残留\n" +
+            "只做两件事：把仍然残留的环境变量按快照还原、删除本工具创建的快捷方式。" +
+            "没有可清理的内容时按钮为灰色。");
+    }
+
     private async void OnRefreshClick(object sender, RoutedEventArgs e)
     {
         await RefreshAsync();
@@ -515,7 +562,7 @@ public partial class MainWindow : Window
 
     private void ShowMessage(string message)
     {
-        MessageBox.Show(this, message, "ChatGPT 代理助手", MessageBoxButton.OK, MessageBoxImage.Information);
+        MessageBox.Show(this, message, "GPTProxy", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void OnLogEntry(LogEntry entry)
@@ -544,9 +591,6 @@ public partial class MainWindow : Window
             AppSettings settings = _service.Settings;
             settings.ProxyHost = endpoint.Host;
             settings.ProxyPort = endpoint.Port;
-            settings.SetUserEnvironmentVariables = EnvCheckBox.IsChecked == true;
-            settings.CreateDesktopShortcut = ShortcutCheckBox.IsChecked == true;
-
             try
             {
                 settings.Save();

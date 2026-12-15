@@ -1,8 +1,8 @@
-using ChatGptProxy.Core;
-using ChatGptProxy.Core.Env;
+using GPTProxy.Core;
+using GPTProxy.Core.Env;
 using Xunit;
 
-namespace ChatGptProxy.Core.Tests;
+namespace GPTProxy.Core.Tests;
 
 internal sealed class FakeAppLocator : IAppLocator
 {
@@ -70,6 +70,8 @@ internal sealed class FakeShortcutService : IShortcutService
     public int DeleteCalls { get; private set; }
 
     public bool DesktopShortcutExists { get; set; }
+
+    public bool OwnsDesktopShortcut => DesktopShortcutExists;
 
     public void EnsureDesktopShortcut(string executablePath, string arguments) => EnsureCalls++;
 
@@ -140,7 +142,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
     {
         _probe.PortOpen = false;
 
-        LaunchResult result = _service.Launch(restartUnproxied: false, createShortcut: true);
+        LaunchResult result = _service.Launch(restartUnproxied: false);
 
         Assert.Equal(LaunchResultKind.Failed, result.Kind);
         Assert.Equal(0, _activator.Calls);
@@ -152,23 +154,23 @@ public sealed class ProxyManagerServiceTests : IDisposable
     {
         _locator.App = null;
 
-        LaunchResult result = _service.Launch(restartUnproxied: false, createShortcut: true);
+        LaunchResult result = _service.Launch(restartUnproxied: false);
 
         Assert.Equal(LaunchResultKind.Failed, result.Kind);
         Assert.Equal(0, _activator.Calls);
     }
 
     [Fact]
-    public void Launch_WritesEnvironmentActivatesAndCreatesShortcut()
+    public void Launch_WritesEnvironmentAndActivates()
     {
-        LaunchResult result = _service.Launch(restartUnproxied: false, createShortcut: true);
+        LaunchResult result = _service.Launch(restartUnproxied: false);
 
         Assert.Equal(LaunchResultKind.Launched, result.Kind);
         // 启动完成后环境变量已按快照还原，注册表里不留值
         Assert.Empty(_environment.Values);
         Assert.Equal("OpenAI.Codex_8wekyb3d8bbwe!App", _activator.LastAumid);
         Assert.Equal("--proxy-server=http://127.0.0.1:7897", _activator.LastArguments);
-        Assert.Equal(1, _shortcuts.EnsureCalls);
+        Assert.Equal(0, _shortcuts.EnsureCalls);   // 快捷方式改为按钮显式创建，启动时不再顺带创建
         Assert.Equal(1, _processes.BringToFrontCalls);
         Assert.Equal(0, _launcher.Calls);
         Assert.True(File.Exists(_snapshotPath));
@@ -179,13 +181,13 @@ public sealed class ProxyManagerServiceTests : IDisposable
     {
         _environment.Values["HTTPS_PROXY"] = "http://corp:8080";
 
-        _service.Launch(false, false);
+        _service.Launch(false);
         EnvironmentSnapshot? first = SnapshotStore.Load(_snapshotPath);
         Assert.NotNull(first);
         Assert.Equal("http://corp:8080", first!.Values["HTTPS_PROXY"]);
 
         _settings.ProxyPort = 7898;
-        _service.Launch(false, false);
+        _service.Launch(false);
 
         EnvironmentSnapshot? second = SnapshotStore.Load(_snapshotPath);
         Assert.NotNull(second);
@@ -200,7 +202,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
         _environment.Values["HTTPS_PROXY"] = "http://corp:8080";
         _environment.Values["NO_PROXY"] = "corp.local";
 
-        LaunchResult result = _service.Launch(false, false);
+        LaunchResult result = _service.Launch(false);
 
         Assert.Equal(LaunchResultKind.Launched, result.Kind);
         Assert.Equal("http://corp:8080", _environment.Values["HTTPS_PROXY"]);
@@ -214,7 +216,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
     {
         _settings.RestoreEnvironmentAfterLaunch = false;
 
-        _service.Launch(false, false);
+        _service.Launch(false);
 
         Assert.Equal("http://127.0.0.1:7897", _environment.Values["HTTPS_PROXY"]);
     }
@@ -223,12 +225,47 @@ public sealed class ProxyManagerServiceTests : IDisposable
     public void Launch_ChangingPortBeforeRestore_LeavesNoResidue()
     {
         _environment.Values["HTTPS_PROXY"] = "http://corp:8080";
-        _service.Launch(false, false);
+        _service.Launch(false);
 
         _settings.ProxyPort = 7898;
-        _service.Launch(false, false);
+        _service.Launch(false);
 
         Assert.Equal("http://corp:8080", _environment.Values["HTTPS_PROXY"]);
+    }
+
+    [Fact]
+    public void CreateAndRemoveShortcut_TogglesOwnership()
+    {
+        Assert.False(_service.OwnsDesktopShortcut);
+
+        _service.CreateDesktopShortcut();
+        Assert.Equal(1, _shortcuts.EnsureCalls);
+
+        // 创建后（假实现里由测试标记为存在）才能移除
+        _shortcuts.DesktopShortcutExists = true;
+        Assert.True(_service.RemoveDesktopShortcut());
+        Assert.Equal(1, _shortcuts.DeleteCalls);
+
+        // 不属于我们的快捷方式不删
+        _shortcuts.DesktopShortcutExists = false;
+        Assert.False(_service.RemoveDesktopShortcut());
+        Assert.Equal(1, _shortcuts.DeleteCalls);
+    }
+
+    [Fact]
+    public void Detect_ReportsResidueAndOwnedShortcut()
+    {
+        StatusSnapshot clean = _service.Detect();
+        Assert.False(clean.HasEnvResidue);
+        Assert.False(clean.HasShortcut);
+
+        _environment.Values["HTTPS_PROXY"] = "http://127.0.0.1:7897";
+        _shortcuts.DesktopShortcutExists = true;
+
+        StatusSnapshot dirty = _service.Detect();
+        Assert.True(dirty.HasEnvResidue);
+        Assert.True(dirty.HasShortcut);
+        Assert.True(dirty.HasResidue);
     }
 
     [Fact]
@@ -244,7 +281,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
         };
         _environment.Values["NO_PROXY"] = "corp.local";
 
-        LaunchResult result = _service.Launch(false, false);
+        LaunchResult result = _service.Launch(false);
 
         Assert.Equal(LaunchResultKind.Launched, result.Kind);
         // 注册表一个值都没动
@@ -266,7 +303,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
     [Fact]
     public void Launch_Packaged_DoesNotInjectChildEnvironment()
     {
-        _service.Launch(false, false);
+        _service.Launch(false);
 
         Assert.Equal(0, _launcher.Calls);
         Assert.Equal(1, _activator.Calls);
@@ -278,7 +315,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
         _processes.Running = true;
         _processes.RunningWithProxy = false;
 
-        LaunchResult result = _service.Launch(restartUnproxied: false, createShortcut: false);
+        LaunchResult result = _service.Launch(restartUnproxied: false);
 
         Assert.Equal(LaunchResultKind.NeedsRestart, result.Kind);
         Assert.Equal(0, _processes.CloseCalls);
@@ -291,7 +328,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
         _processes.Running = true;
         _processes.RunningWithProxy = false;
 
-        LaunchResult result = _service.Launch(restartUnproxied: true, createShortcut: false);
+        LaunchResult result = _service.Launch(restartUnproxied: true);
 
         Assert.Equal(LaunchResultKind.Launched, result.Kind);
         Assert.Equal(1, _processes.CloseCalls);
@@ -304,7 +341,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
         _processes.Running = true;
         _processes.RunningWithProxy = true;
 
-        LaunchResult result = _service.Launch(restartUnproxied: false, createShortcut: false);
+        LaunchResult result = _service.Launch(restartUnproxied: false);
 
         Assert.Equal(LaunchResultKind.AlreadyRunning, result.Kind);
         Assert.Equal(1, _processes.ActivateExistingCalls);
@@ -316,7 +353,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
     {
         _settings.SetUserEnvironmentVariables = false;
 
-        _service.Launch(false, false);
+        _service.Launch(false);
 
         Assert.Empty(_environment.Values);
         Assert.False(File.Exists(_snapshotPath));
@@ -328,7 +365,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
         // 关掉启动后自动还原，让环境变量保持“已写入”状态，验证手动还原路径
         _settings.RestoreEnvironmentAfterLaunch = false;
         _environment.Values["HTTPS_PROXY"] = "http://corp:8080";
-        _service.Launch(false, true);
+        _service.Launch(false);
 
         RestoreResult result = _service.Restore(closeApp: false);
 
@@ -343,7 +380,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
     public void Restore_AfterAutoRestore_OnlyCleansShortcutAndSnapshot()
     {
         _environment.Values["HTTPS_PROXY"] = "http://corp:8080";
-        _service.Launch(false, true);
+        _service.Launch(false);
         _shortcuts.DesktopShortcutExists = true;
 
         RestoreResult result = _service.Restore(closeApp: false);

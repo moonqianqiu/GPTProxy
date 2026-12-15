@@ -1,4 +1,4 @@
-namespace ChatGptProxy.Core.Env;
+namespace GPTProxy.Core.Env;
 
 public sealed record RestoreReport(bool Changed, IReadOnlyList<string> Actions);
 
@@ -156,6 +156,21 @@ public sealed class EnvironmentScope
         }
 
         return new RestoreReport(changed, actions);
+    }
+
+    /// <summary>三个代理变量里是否还有值等于本工具写入的地址（说明有残留）。</summary>
+    public bool HasAnyProxyVariable(ProxyEndpoint endpoint)
+    {
+        foreach (string name in ProxyVariableNames)
+        {
+            string? current = _store.Get(name);
+            if (current is not null && Equals(current, endpoint.Url))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public bool Matches(ProxyEndpoint endpoint)

@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Net.Sockets;
 using System.Text;
 
-namespace ChatGptProxy.Core;
+namespace GPTProxy.Core;
 
 public sealed record ProbeResult(bool PortReachable, bool TunnelEstablished, int LatencyMs, string Detail);
 

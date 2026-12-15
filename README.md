@@ -1,4 +1,4 @@
-# ChatGPT 代理助手
+# GPTProxy
 
 一个只服务 ChatGPT 桌面版的 Windows 本地代理启动器：把本地 HTTP 代理地址交给 ChatGPT，并在启动瞬间临时写入用户级代理环境变量，让 ChatGPT 内部的 Rust / Node 组件也能正常联网；ChatGPT 启动完成后立即按原始值还原。
 
@@ -28,8 +28,8 @@ ChatGPT Windows 客户端本身不提供代理设置。常见的做法是开启�
 - **未走代理实例处理**：检测到 ChatGPT 已运行但没有代理参数时，提示是否关闭并重启。
 - **临时环境变量**：MSIX 版在启动时把 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY` 写入 `HKCU\Environment`，ChatGPT 进程创建完就按快照还原；独立版不写注册表，只把这四个变量注入 ChatGPT 子进程。两种情况变量都只在启动的那一两秒存在，不会把之后打开的命令行程序一起带进代理。
 - **保留用户 `NO_PROXY`**：在用户已有规则后追加 `localhost`、回环地址和内网网段，不覆盖用户自己的配置。
-- **桌面快捷方式**：可选创建「ChatGPT（本地代理）」，只创建和删除自己的快捷方式，不接管系统里的 ChatGPT 快捷方式。
-- **便携数据**：`settings.json`、`environment-snapshot.json`、`app.log` 全部放在 `ChatGptProxy.exe` 同目录。
+- **桌面快捷方式**：由「创建桌面快捷方式」按钮显式管理，创建后可原地切换为「移除桌面快捷方式」；只创建和删除自己的快捷方式，不接管系统里的 ChatGPT 快捷方式，启动时不会自动创建。
+- **便携数据**：`settings.json`、`environment-snapshot.json`、`app.log` 全部放在 `GPTProxy.exe` 同目录。
 - **命令行**：支持 `--launch` 静默启动、`--test` 连通性自检、`--ui-smoke` 界面冒烟测试。
 
 ### 明确不做
@@ -50,7 +50,7 @@ ChatGPT Windows 客户端本身不提供代理设置。常见的做法是开启�
 2. **探测端口**：对配置的 `host:port` 做 TCP 连接；通过后发送 `CONNECT example.com:443`，验证代理转发能力。
 3. **临时写入环境变量**（仅 MSIX 版）：第一次启动时把四个变量的原值保存到 `environment-snapshot.json`，写入当前代理地址；ChatGPT 进程创建后立即按快照还原。独立版跳过这一步，改为启动子进程时直接注入。
 4. **启动 ChatGPT**：MSIX 版使用 `IApplicationActivationManager` 带 `--proxy-server=http://host:port` 激活；独立版直接以该参数启动 exe。
-5. **还原**：读取快照，恢复原值；如果变量在工具之外被其它程序改过，则保留现值并在日志中说明。日常启动会在第 4 步之后自动完成这一步，「还原」按钮主要用于清理桌面快捷方式和快照。
+5. **还原**：读取快照，恢复原值；如果变量在工具之外被其它程序改过，则保留现值并在日志中说明。日常启动会在第 4 步之后自动完成这一步；界面上的「清理残留」按钮用于处理异常退出留下的残留变量和快照，只在检测到确实有残留时才可点击。
 
 ---
 
@@ -63,8 +63,8 @@ ChatGPT Windows 客户端本身不提供代理设置。常见的做法是开启�
 
 > 发布包有两种，按需选择：
 >
-> - **轻量版** `ChatGptProxy-win-x64-v*.zip`：约 221 KB，需要系统已安装 **.NET 8 Desktop Runtime**；
-> - **独立版** `ChatGptProxy-standalone-win-x64-v*.zip`：约 63 MB，单文件自包含，不需要安装 .NET 运行时，首次启动会解压原生组件到临时目录，启动稍慢。
+> - **轻量版** `GPTProxy-win-x64-v*.zip`：约 221 KB，需要系统已安装 **.NET 8 Desktop Runtime**；
+> - **独立版** `GPTProxy-standalone-win-x64-v*.zip`：约 63 MB，单文件自包含，不需要安装 .NET 运行时，首次启动会解压原生组件到临时目录，启动稍慢。
 >
 > 这是 .NET 桌面应用常见的发布方式：轻量包给已装运行时的用户，独立包给不想装运行时的用户。
 
@@ -73,19 +73,21 @@ ChatGPT Windows 客户端本身不提供代理设置。常见的做法是开启�
 ## 使用
 
 1. 从 [Releases](https://github.com/moonqianqiu/chatgpt-proxy/releases) 下载对应包：
-   - 已安装 .NET 8 Desktop Runtime：选 `ChatGptProxy-win-x64-v*.zip`；
-   - 不想安装运行时：选 `ChatGptProxy-standalone-win-x64-v*.zip`。
+   - 已安装 .NET 8 Desktop Runtime：选 `GPTProxy-win-x64-v*.zip`；
+   - 不想安装运行时：选 `GPTProxy-standalone-win-x64-v*.zip`。
 2. 解压到一个**有写入权限**的文件夹（不要放在 `Program Files` 下，除非你确认该目录可写）。
-3. 双击 `ChatGptProxy.exe`。
+3. 双击 `GPTProxy.exe`。
 4. 填写本地代理地址，默认 `127.0.0.1:7897`；点击「测试连通性」。
-5. 点击「启动 ChatGPT」。默认会在启动时临时写入环境变量、并在启动完成后自动还原；也可以在设置里关掉环境变量、或只创建桌面快捷方式。
-6. 不再使用时点击「还原（清理环境变量）」清理快捷方式和残留快照。
+5. 点击「启动 ChatGPT」。启动时按需临时写入环境变量，ChatGPT 进程创建完成后立即还原。
+6. 需要从桌面一键启动时，点击「创建桌面快捷方式」；不再需要时同一按钮变为「移除桌面快捷方式」，点击即可删除（只会删除指向本程序的快捷方式）。
+7. 如果程序异常退出留下了环境变量或快照，左下的「清理残留」会变为可点击，点击即按快照恢复原值并清掉快照；平时它是灰色的。
+8. 左上角标题旁的「?」里有环境变量写入时机、快捷方式和清理残留的说明。
 
 程序目录下会出现：
 
 | 文件 | 说明 |
 | --- | --- |
-| `settings.json` | 代理地址和两个开关 |
+| `settings.json` | 代理地址等配置 |
 | `environment-snapshot.json` | 环境变量原始值，用于还原 |
 | `app.log` | 运行日志，超过 1 MB 自动滚动为 `app.log.old` |
 
@@ -94,9 +96,9 @@ ChatGPT Windows 客户端本身不提供代理设置。常见的做法是开启�
 ## 命令行
 
 ```text
-ChatGptProxy.exe --launch      # 静默启动 ChatGPT（供快捷方式使用）
-ChatGptProxy.exe --test        # 只做连通性测试；0=通过，2=失败
-ChatGptProxy.exe --ui-smoke    # 创建窗口、改端口、点击测试按钮后退出（CI 用）
+GPTProxy.exe --launch      # 静默启动 ChatGPT（供快捷方式使用）
+GPTProxy.exe --test        # 只做连通性测试；0=通过，2=失败
+GPTProxy.exe --ui-smoke    # 创建窗口、改端口、点击测试按钮后退出（CI 用）
 ```
 
 ---
@@ -106,30 +108,30 @@ ChatGptProxy.exe --ui-smoke    # 创建窗口、改端口、点击测试按钮�
 需要 Windows + .NET 8 SDK（WPF 只能在 Windows 上完整运行，Linux 可借助 `EnableWindowsTargeting` 编译）：
 
 ```powershell
-dotnet restore ChatGptProxy.sln
-dotnet build ChatGptProxy.sln -c Release
-dotnet test src/ChatGptProxy.Core.Tests/ChatGptProxy.Core.Tests.csproj -c Release
-dotnet publish src/ChatGptProxy.App/ChatGptProxy.App.csproj -c Release -r win-x64 --self-contained false -o publish
+dotnet restore GPTProxy.sln
+dotnet build GPTProxy.sln -c Release
+dotnet test src/GPTProxy.Core.Tests/GPTProxy.Core.Tests.csproj -c Release
+dotnet publish src/GPTProxy.App/GPTProxy.App.csproj -c Release -r win-x64 --self-contained false -o publish
 ```
 
-轻量版产物在 `publish/`，包含 `ChatGptProxy.exe`、`ChatGptProxy.dll`、`ChatGptProxy.Core.dll`、`System.Management.dll` 和运行时配置文件。
+轻量版产物在 `publish/`，包含 `GPTProxy.exe`、`GPTProxy.dll`、`GPTProxy.Core.dll`、`System.Management.dll` 和运行时配置文件。
 
 独立版：
 
 ```powershell
-dotnet publish src/ChatGptProxy.App/ChatGptProxy.App.csproj -c Release -r win-x64 --self-contained true -o publish-standalone `
+dotnet publish src/GPTProxy.App/GPTProxy.App.csproj -c Release -r win-x64 --self-contained true -o publish-standalone `
   -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
 ```
 
-产物是单个 `ChatGptProxy.exe`（约 66 MB），不需要目标机器安装 .NET。
+产物是单个 `GPTProxy.exe`（约 66 MB），不需要目标机器安装 .NET。
 
 ### 项目结构
 
 ```text
 src/
-  ChatGptProxy.Core/        无 UI 依赖的核心逻辑
-  ChatGptProxy.App/         WPF 界面与启动入口
-  ChatGptProxy.Core.Tests/  xUnit 单元测试
+  GPTProxy.Core/        无 UI 依赖的核心逻辑
+  GPTProxy.App/         WPF 界面与启动入口
+  GPTProxy.Core.Tests/  xUnit 单元测试
 .github/workflows/
   ci.yml                    PR 编译 + 测试；main 额外发布和冒烟
   release.yml               tag v* 时独立构建并创建 Release

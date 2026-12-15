@@ -25,22 +25,22 @@ jobs:
           dotnet-version: "8.0.x"
 
       - name: Restore
-        run: dotnet restore ChatGptProxy.sln
+        run: dotnet restore GPTProxy.sln
 
       - name: Unit tests
-        run: dotnet test src/ChatGptProxy.Core.Tests/ChatGptProxy.Core.Tests.csproj -c Release
+        run: dotnet test src/GPTProxy.Core.Tests/GPTProxy.Core.Tests.csproj -c Release
 
       - name: Publish framework-dependent
-        run: dotnet publish src/ChatGptProxy.App/ChatGptProxy.App.csproj -c Release -r win-x64 --self-contained false -o publish-framework --no-restore
+        run: dotnet publish src/GPTProxy.App/GPTProxy.App.csproj -c Release -r win-x64 --self-contained false -o publish-framework --no-restore
 
       - name: Publish self-contained single-file
-        run: dotnet publish src/ChatGptProxy.App/ChatGptProxy.App.csproj -c Release -r win-x64 --self-contained true -o publish-self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+        run: dotnet publish src/GPTProxy.App/GPTProxy.App.csproj -c Release -r win-x64 --self-contained true -o publish-self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
 
       - name: Smoke test framework-dependent
         shell: pwsh
         run: |
           $publish = Join-Path $env:GITHUB_WORKSPACE "publish-framework"
-          $exe = Join-Path $publish "ChatGptProxy.exe"
+          $exe = Join-Path $publish "GPTProxy.exe"
           $probe = Start-Process -FilePath $exe -ArgumentList "--test" -PassThru -Wait -WindowStyle Hidden
           if ($probe.ExitCode -notin @(0, 2)) { throw "框架依赖版启动冒烟失败，退出码 $($probe.ExitCode)" }
           $ui = Start-Process -FilePath $exe -ArgumentList "--ui-smoke" -PassThru -Wait
@@ -53,7 +53,7 @@ jobs:
         shell: pwsh
         run: |
           $publish = Join-Path $env:GITHUB_WORKSPACE "publish-self-contained"
-          $exe = Join-Path $publish "ChatGptProxy.exe"
+          $exe = Join-Path $publish "GPTProxy.exe"
           $probe = Start-Process -FilePath $exe -ArgumentList "--test" -PassThru -Wait -WindowStyle Hidden
           if ($probe.ExitCode -notin @(0, 2)) { throw "自包含版启动冒烟失败，退出码 $($probe.ExitCode)" }
           $ui = Start-Process -FilePath $exe -ArgumentList "--ui-smoke" -PassThru -Wait
@@ -73,8 +73,8 @@ jobs:
             Remove-Item (Join-Path $dir "environment-snapshot.json") -ErrorAction SilentlyContinue
             Remove-Item (Join-Path $dir "*.pdb") -ErrorAction SilentlyContinue
           }
-          Compress-Archive -Path "publish-framework\*" -DestinationPath "ChatGptProxy-win-x64-$tag.zip"
-          Compress-Archive -Path "publish-self-contained\*" -DestinationPath "ChatGptProxy-standalone-win-x64-$tag.zip"
+          Compress-Archive -Path "publish-framework\*" -DestinationPath "GPTProxy-win-x64-$tag.zip"
+          Compress-Archive -Path "publish-self-contained\*" -DestinationPath "GPTProxy-standalone-win-x64-$tag.zip"
 
       - name: Create GitHub Release
         shell: pwsh
@@ -83,6 +83,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $tag = $env:GITHUB_REF_NAME
-          $framework = "ChatGptProxy-win-x64-$tag.zip"
-          $standalone = "ChatGptProxy-standalone-win-x64-$tag.zip"
-          gh release create $tag $framework $standalone --title "ChatGPT 代理助手 $tag" --generate-notes
+          $framework = "GPTProxy-win-x64-$tag.zip"
+          $standalone = "GPTProxy-standalone-win-x64-$tag.zip"
+          gh release create $tag $framework $standalone --title "GPTProxy $tag" --generate-notes

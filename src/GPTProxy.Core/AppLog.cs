@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace ChatGptProxy.Core;
+namespace GPTProxy.Core;
 
 public enum LogLevel
 {

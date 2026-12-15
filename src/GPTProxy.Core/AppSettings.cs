@@ -1,9 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace ChatGptProxy.Core;
+namespace GPTProxy.Core;
 
-/// <summary>用户可配置项，保存在 ChatGptProxy.exe 同目录的 settings.json。</summary>
+/// <summary>用户可配置项，保存在 GPTProxy.exe 同目录的 settings.json。</summary>
 public sealed class AppSettings
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -21,9 +21,6 @@ public sealed class AppSettings
     /// 独立版只把变量注入 ChatGPT 子进程，不碰注册表。
     /// </summary>
     public bool SetUserEnvironmentVariables { get; set; } = true;
-
-    /// <summary>在桌面创建「ChatGPT（本地代理）」快捷方式，指向本程序 --launch。</summary>
-    public bool CreateDesktopShortcut { get; set; } = true;
 
     /// <summary>
     /// 启动完成后立即按快照还原环境变量。ChatGPT 及其子进程在创建时已继承代理设置，

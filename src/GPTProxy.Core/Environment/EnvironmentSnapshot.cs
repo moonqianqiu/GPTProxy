@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace ChatGptProxy.Core.Env;
+namespace GPTProxy.Core.Env;
 
 /// <summary>写入前的原始状态。null 表示当时该变量不存在。</summary>
 public sealed class EnvironmentSnapshot

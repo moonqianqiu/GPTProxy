@@ -2,7 +2,7 @@ using System.Runtime.Versioning;
 using System.Xml.Linq;
 using Microsoft.Win32;
 
-namespace ChatGptProxy.Core;
+namespace GPTProxy.Core;
 
 /// <summary>
 /// 优先从 MSIX 包仓库读取（无需管理员、无需 PowerShell），

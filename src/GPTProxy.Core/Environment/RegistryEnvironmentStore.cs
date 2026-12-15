@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Win32;
 
-namespace ChatGptProxy.Core.Env;
+namespace GPTProxy.Core.Env;
 
 /// <summary>用户级环境变量的读写抽象，便于单测替换。</summary>
 public interface IEnvironmentStore

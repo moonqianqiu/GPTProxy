@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
 
-namespace ChatGptProxy.Core;
+namespace GPTProxy.Core;
 
 /// <summary>启动独立版 exe：可把代理变量只注入这一个进程，不碰注册表。</summary>
 public interface IProcessLauncher

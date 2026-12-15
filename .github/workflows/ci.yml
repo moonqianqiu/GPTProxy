@@ -37,27 +37,27 @@ jobs:
           dotnet-version: "8.0.x"
 
       - name: Restore
-        run: dotnet restore ChatGptProxy.sln
+        run: dotnet restore GPTProxy.sln
 
       - name: Build
-        run: dotnet build ChatGptProxy.sln -c Release --no-restore
+        run: dotnet build GPTProxy.sln -c Release --no-restore
 
       - name: Unit tests
-        run: dotnet test src/ChatGptProxy.Core.Tests/ChatGptProxy.Core.Tests.csproj -c Release --no-build
+        run: dotnet test src/GPTProxy.Core.Tests/GPTProxy.Core.Tests.csproj -c Release --no-build
 
       - name: Publish (main and manual only)
         if: github.event_name != 'pull_request'
-        run: dotnet publish src/ChatGptProxy.App/ChatGptProxy.App.csproj -c Release -r win-x64 --self-contained false -o publish --no-restore
+        run: dotnet publish src/GPTProxy.App/GPTProxy.App.csproj -c Release -r win-x64 --self-contained false -o publish --no-restore
 
       - name: Smoke test (main and manual only)
         if: github.event_name != 'pull_request'
         shell: pwsh
         run: |
           $publish = Join-Path $env:GITHUB_WORKSPACE "publish"
-          $exe = Join-Path $publish "ChatGptProxy.exe"
+          $exe = Join-Path $publish "GPTProxy.exe"
 
-          if (-not (Test-Path $exe)) { throw "未生成 ChatGptProxy.exe" }
-          if (-not (Test-Path (Join-Path $publish "ChatGptProxy.dll"))) { throw "未生成 ChatGptProxy.dll" }
+          if (-not (Test-Path $exe)) { throw "未生成 GPTProxy.exe" }
+          if (-not (Test-Path (Join-Path $publish "GPTProxy.dll"))) { throw "未生成 GPTProxy.dll" }
 
           $probe = Start-Process -FilePath $exe -ArgumentList "--test" -PassThru -Wait -WindowStyle Hidden
           if ($probe.ExitCode -notin @(0, 2)) {
@@ -81,7 +81,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.upload_artifact
         uses: actions/upload-artifact@v7
         with:
-          name: ChatGptProxy-win-x64
+          name: GPTProxy-win-x64
           path: |
             publish
             !publish/app.log

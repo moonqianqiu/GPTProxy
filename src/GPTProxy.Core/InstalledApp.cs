@@ -1,4 +1,4 @@
-namespace ChatGptProxy.Core;
+namespace GPTProxy.Core;
 
 /// <summary>探测到的 ChatGPT 桌面版信息，打包安装时带 AUMID。</summary>
 public sealed class InstalledApp

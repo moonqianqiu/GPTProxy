@@ -1,4 +1,4 @@
-namespace ChatGptProxy.Core;
+namespace GPTProxy.Core;
 
 /// <summary>命令行开关：静默启动、连通性自检、UI 冒烟、界面截图。</summary>
 public sealed record CommandLineOptions(bool Launch, bool Test, bool UiSmoke, string? ShotPath = null)

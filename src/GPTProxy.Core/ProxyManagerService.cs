@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
-using ChatGptProxy.Core.Env;
+using GPTProxy.Core.Env;
 
-namespace ChatGptProxy.Core;
+namespace GPTProxy.Core;
 
 public enum LaunchResultKind
 {
@@ -20,7 +20,13 @@ public sealed record StatusSnapshot(
     bool EnvMatches,
     string? EnvProxyUrl,
     bool AppRunning,
-    bool AppRunningWithProxy);
+    bool AppRunningWithProxy,
+    bool HasEnvResidue,
+    bool HasShortcut)
+{
+    /// <summary>有没有可以交给「清理残留」处理的东西。</summary>
+    public bool HasResidue => HasEnvResidue || HasShortcut;
+}
 
 public sealed record RestoreResult(bool Changed, string Message);
 
@@ -93,13 +99,38 @@ public sealed class ProxyManagerService
         bool running = _processes.IsAnyRunning();
         bool runningWithProxy = running && _processes.IsAnyRunningWithProxy();
 
-        return new StatusSnapshot(app, portOpen, envMatches, envProxyUrl, running, runningWithProxy);
+        return new StatusSnapshot(
+            app, portOpen, envMatches, envProxyUrl, running, runningWithProxy,
+            HasEnvResidue: _scope.HasAnyProxyVariable(_settings.Endpoint),
+            HasShortcut: _shortcuts.OwnsDesktopShortcut);
+    }
+
+    public bool OwnsDesktopShortcut => _shortcuts.OwnsDesktopShortcut;
+
+    /// <summary>创建（或更新）本工具自己的桌面启动快捷方式。</summary>
+    public void CreateDesktopShortcut()
+    {
+        _shortcuts.EnsureDesktopShortcut(AppPaths.ExecutablePath, "--launch");
+        AppLog.Write("已创建桌面快捷方式：" + AppPaths.DesktopShortcutName, LogLevel.Success);
+    }
+
+    /// <summary>只删除指向本程序的快捷方式，返回是否真的删了。</summary>
+    public bool RemoveDesktopShortcut()
+    {
+        if (!_shortcuts.OwnsDesktopShortcut)
+        {
+            return false;
+        }
+
+        _shortcuts.DeleteDesktopShortcutIfOurs();
+        AppLog.Write("已移除桌面快捷方式", LogLevel.Success);
+        return true;
     }
 
     public Task<ProbeResult> TestAsync(CancellationToken cancellationToken = default) =>
         _probe.TestAsync(_settings.Endpoint, cancellationToken);
 
-    public LaunchResult Launch(bool restartUnproxied, bool createShortcut)
+    public LaunchResult Launch(bool restartUnproxied)
     {
         ProxyEndpoint endpoint = _settings.Endpoint;
 
@@ -119,7 +150,7 @@ public sealed class ProxyManagerService
 
         try
         {
-            return LaunchCore(app, endpoint, restartUnproxied, createShortcut, out applied);
+            return LaunchCore(app, endpoint, restartUnproxied, out applied);
         }
         finally
         {
@@ -141,23 +172,9 @@ public sealed class ProxyManagerService
         InstalledApp app,
         ProxyEndpoint endpoint,
         bool restartUnproxied,
-        bool createShortcut,
         out EnvironmentSnapshot? applied)
     {
         applied = null;
-
-        if (createShortcut && _settings.CreateDesktopShortcut)
-        {
-            try
-            {
-                _shortcuts.EnsureDesktopShortcut(AppPaths.ExecutablePath, "--launch");
-                AppLog.Write("已更新桌面启动快捷方式", LogLevel.Detail);
-            }
-            catch (Exception ex)
-            {
-                AppLog.Write("创建桌面快捷方式失败：" + ex.Message, LogLevel.Warn);
-            }
-        }
 
         if (_processes.IsAnyRunning())
         {
@@ -206,7 +223,7 @@ public sealed class ProxyManagerService
             {
                 AppLog.Write("写入环境变量快照失败：" + ex.Message, LogLevel.Error);
                 return new LaunchResult(LaunchResultKind.Failed,
-                    "无法在程序目录写入环境变量快照。请把 ChatGptProxy.exe 放到有写入权限的文件夹后重试。");
+                    "无法在程序目录写入环境变量快照。请把 GPTProxy.exe 放到有写入权限的文件夹后重试。");
             }
 
             _scope.Apply(endpoint, snapshot.AppliedNoProxy);

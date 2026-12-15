@@ -3,7 +3,7 @@ using System.Management;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
-namespace ChatGptProxy.Core;
+namespace GPTProxy.Core;
 
 public interface IProcessController
 {

@@ -1,4 +1,4 @@
-namespace ChatGptProxy.Core;
+namespace GPTProxy.Core;
 
 /// <summary>
 /// MSIX 包全名解析。格式：Name_Version_Architecture_ResourceId_PublisherId，

@@ -4,9 +4,9 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
-using ChatGptProxy.Core;
+using GPTProxy.Core;
 
-namespace ChatGptProxy.App;
+namespace GPTProxy.App;
 
 public partial class App : Application
 {
@@ -58,7 +58,7 @@ public partial class App : Application
 
         if (options.Launch)
         {
-            LaunchResult result = Service.Launch(restartUnproxied: true, createShortcut: false);
+            LaunchResult result = Service.Launch(restartUnproxied: true);
             if (result.Kind is LaunchResultKind.Launched or LaunchResultKind.AlreadyRunning)
             {
                 Shutdown(0);
@@ -177,7 +177,7 @@ public partial class App : Application
 
         MessageBox.Show(
             "程序遇到未处理的异常：" + Environment.NewLine + e.Exception.Message,
-            "ChatGPT 代理助手",
+            "GPTProxy",
             MessageBoxButton.OK,
             MessageBoxImage.Error);
         e.Handled = true;

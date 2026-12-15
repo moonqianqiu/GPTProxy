@@ -1,4 +1,4 @@
-namespace ChatGptProxy.Core;
+namespace GPTProxy.Core;
 
 /// <summary>本地代理地址。Host 只接受主机名或 IPv4 字面量，端口范围 1-65535。</summary>
 public sealed record ProxyEndpoint
