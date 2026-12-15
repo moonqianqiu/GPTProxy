@@ -12,10 +12,15 @@
     <SelfContained>false</SelfContained>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>2.2.3</Version>
+    <Version>2.2.4</Version>
+    <ApplicationIcon>Assets\GPTProxy.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\GPTProxy.Core\GPTProxy.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\GPTProxy.ico" />
   </ItemGroup>
 </Project>

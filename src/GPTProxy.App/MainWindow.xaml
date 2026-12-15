@@ -1,4 +1,4 @@
-<Window x:Class="GPTProxy.App.MainWindow"
+<Window Icon="Assets/GPTProxy.ico" x:Class="GPTProxy.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
