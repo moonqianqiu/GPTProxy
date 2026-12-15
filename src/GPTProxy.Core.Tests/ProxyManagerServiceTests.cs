@@ -74,9 +74,18 @@ internal sealed class FakeProcessController : IProcessController
     public void BringWindowToFront(int seconds) => BringToFrontCalls++;
 }
 
+internal sealed class FakeIconProvider : IIconProvider
+{
+    public string? IconFile { get; set; } = "/tmp/chatgpt-icon.ico";
+
+    public string? ShortcutIconFor(InstalledApp? app) => IconFile;
+}
+
 internal sealed class FakeShortcutService : IShortcutService
 {
     public int EnsureCalls { get; private set; }
+
+    public string? LastIconPath { get; private set; }
 
     public int DeleteCalls { get; private set; }
 
@@ -84,7 +93,11 @@ internal sealed class FakeShortcutService : IShortcutService
 
     public bool OwnsDesktopShortcut => DesktopShortcutExists;
 
-    public void EnsureDesktopShortcut(string executablePath, string arguments) => EnsureCalls++;
+    public void EnsureDesktopShortcut(string executablePath, string arguments, string? iconPath)
+    {
+        EnsureCalls++;
+        LastIconPath = iconPath;
+    }
 
     public void DeleteDesktopShortcutIfOurs()
     {
@@ -132,6 +145,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
     private readonly FakeShortcutService _shortcuts = new();
     private readonly FakeProbe _probe = new();
     private readonly FakeProcessLauncher _launcher = new();
+    private readonly FakeIconProvider _icons = new();
     private readonly AppSettings _settings = new() { ProxyHost = "127.0.0.1", ProxyPort = 7897 };
     private readonly ProxyManagerService _service;
 
@@ -141,7 +155,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
         // 测试里不等那 800ms 的启动后延迟
         _service = new ProxyManagerService(
             _settings, _locator, _activator, _processes, _environment, _shortcuts, _probe, _snapshotPath,
-            postLaunchRestoreDelayMs: 0, launcher: _launcher);
+            postLaunchRestoreDelayMs: 0, launcher: _launcher, icons: _icons);
     }
 
     public void Dispose()
@@ -267,6 +281,53 @@ public sealed class ProxyManagerServiceTests : IDisposable
         _shortcuts.DesktopShortcutExists = false;
         Assert.False(_service.RemoveDesktopShortcut());
         Assert.Equal(1, _shortcuts.DeleteCalls);
+    }
+
+    [Fact]
+    public void CreateShortcut_UsesChatGptIconFromProvider()
+    {
+        _service.CreateDesktopShortcut();
+
+        Assert.Equal("/tmp/chatgpt-icon.ico", _shortcuts.LastIconPath);
+    }
+
+    [Fact]
+    public void CreateShortcut_FallsBackToOwnIcon_WhenChatGptIconUnavailable()
+    {
+        _icons.IconFile = null;
+
+        _service.CreateDesktopShortcut();
+
+        // 传 null，由 ShellShortcutService 回退到本程序图标
+        Assert.Null(_shortcuts.LastIconPath);
+    }
+
+    [Fact]
+    public void Detect_ReflectsWhetherEnvironmentWasInjectedThisSession()
+    {
+        Assert.False(_service.Detect().EnvInjectedRecently);
+
+        _service.Launch(false);
+
+        // 打包版启动成功且写过变量：界面据此显示“启动后已还原”
+        Assert.True(_service.Detect().EnvInjectedRecently);
+    }
+
+    [Fact]
+    public void Detect_UnpackagedLaunch_DoesNotClaimEnvironmentInjected()
+    {
+        _locator.App = new InstalledApp
+        {
+            DisplayName = "ChatGPT",
+            FamilyName = null,
+            InstallPath = @"C:\Fake\ChatGPT",
+            ExecutablePath = @"C:\Fake\ChatGPT\ChatGPT.exe"
+        };
+
+        _service.Launch(false);
+
+        // 独立版压根不写注册表，不能说“已写入并还原”
+        Assert.False(_service.Detect().EnvInjectedRecently);
     }
 
     [Fact]

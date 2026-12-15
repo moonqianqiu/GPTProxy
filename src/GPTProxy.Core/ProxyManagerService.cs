@@ -24,7 +24,8 @@ public sealed record StatusSnapshot(
     bool HasEnvResidue,
     bool HasShortcut,
     ProxyEndpoint Endpoint,
-    string? RunningProxyUrl = null)
+    string? RunningProxyUrl = null,
+    bool EnvInjectedRecently = false)
 {
     /// <summary>有没有可以交给「清理残留」处理的东西。</summary>
     public bool HasResidue => HasEnvResidue || HasShortcut;
@@ -47,6 +48,7 @@ public sealed class ProxyManagerService
     private readonly IShortcutService _shortcuts;
     private readonly IProxyProbe _probe;
     private readonly IProcessLauncher _launcher;
+    private readonly IIconProvider _icons;
     private readonly string _snapshotPath;
 
     /// <summary>启动后等这么久再还原环境变量，给激活器/进程创建留出读取环境的时间。</summary>
@@ -66,7 +68,8 @@ public sealed class ProxyManagerService
         IProxyProbe probe,
         string snapshotPath,
         int postLaunchRestoreDelayMs = 800,
-        IProcessLauncher? launcher = null)
+        IProcessLauncher? launcher = null,
+        IIconProvider? icons = null)
     {
         _postLaunchRestoreDelayMs = postLaunchRestoreDelayMs;
         _settings = settings;
@@ -77,6 +80,7 @@ public sealed class ProxyManagerService
         _shortcuts = shortcuts;
         _probe = probe;
         _launcher = launcher ?? new ShellProcessLauncher();
+        _icons = icons ?? new ChatGptIconProvider();
         _snapshotPath = snapshotPath;
     }
 
@@ -122,15 +126,21 @@ public sealed class ProxyManagerService
             Endpoint: endpoint,
             HasEnvResidue: _scope.HasAnyProxyVariable(endpoint) || _scope.NoProxyLooksOurs() || staleResidue,
             HasShortcut: _shortcuts.OwnsDesktopShortcut,
-            RunningProxyUrl: runningProxyUrls.Count > 0 ? runningProxyUrls[0] : null);
+            RunningProxyUrl: runningProxyUrls.Count > 0 ? runningProxyUrls[0] : null,
+            EnvInjectedRecently: EnvInjectedOnLastLaunch);
     }
 
     public bool OwnsDesktopShortcut => _shortcuts.OwnsDesktopShortcut;
 
+    /// <summary>本次运行期间启动过 ChatGPT 且真的写过环境变量，用于界面展示“已写入并还原”。</summary>
+    public bool EnvInjectedOnLastLaunch { get; private set; }
+
     /// <summary>创建（或更新）本工具自己的桌面启动快捷方式。</summary>
     public void CreateDesktopShortcut()
     {
-        _shortcuts.EnsureDesktopShortcut(AppPaths.ExecutablePath, "--launch");
+        // 快捷方式显示 ChatGPT 自己的图标；提取不到时退回本程序图标
+        _shortcuts.EnsureDesktopShortcut(
+            AppPaths.ExecutablePath, "--launch", _icons.ShortcutIconFor(_locator.Find()));
         AppLog.Write("已创建桌面快捷方式：" + AppPaths.DesktopShortcutName, LogLevel.Success);
     }
 
@@ -183,7 +193,13 @@ public sealed class ProxyManagerService
 
             try
             {
-                return LaunchCore(app, endpoint, restartUnproxied, out applied);
+                LaunchResult result = LaunchCore(app, endpoint, restartUnproxied, out applied);
+                if (result.Kind == LaunchResultKind.Launched && applied is not null)
+                {
+                    EnvInjectedOnLastLaunch = true;
+                }
+
+                return result;
             }
             finally
             {

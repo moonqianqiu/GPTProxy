@@ -7,9 +7,9 @@ namespace GPTProxy.Core;
 public interface IShortcutService
 {
     /// <summary>只在桌面创建/更新本工具自己的启动器，不接管任何系统快捷方式。</summary>
-    void EnsureDesktopShortcut(string executablePath, string arguments);
+    void EnsureDesktopShortcut(string executablePath, string arguments, string? iconPath);
 
-    /// <summary>仅当桌面快捷方式指向本程序时才删除。</summary>
+    /// <summary>仅当桌面快捷方式指向本程序时才删除；顺带清掉改名之前留下的旧快捷方式。</summary>
     void DeleteDesktopShortcutIfOurs();
 
     bool DesktopShortcutExists { get; }
@@ -21,38 +21,58 @@ public interface IShortcutService
 [SupportedOSPlatform("windows")]
 public sealed class ShellShortcutService : IShortcutService
 {
+    private const string Description = "以本地代理启动 ChatGPT（无需系统代理/TUN）";
+
     public bool DesktopShortcutExists => File.Exists(AppPaths.DesktopShortcut);
 
-    public bool OwnsDesktopShortcut => PointsTo(AppPaths.ExecutablePath);
+    public bool OwnsDesktopShortcut => PointsTo(AppPaths.DesktopShortcut, AppPaths.ExecutablePath);
 
-    public void EnsureDesktopShortcut(string executablePath, string arguments)
+    public void EnsureDesktopShortcut(string executablePath, string arguments, string? iconPath)
     {
-        if (PointsTo(executablePath))
+        // 改名之前创建的快捷方式会留在桌面上，先清掉，避免出现两个入口
+        DeleteLegacyShortcuts(executablePath);
+
+        string icon = string.IsNullOrEmpty(iconPath) ? executablePath : iconPath!;
+
+        if (PointsTo(AppPaths.DesktopShortcut, executablePath) && IconIs(AppPaths.DesktopShortcut, icon))
         {
             return;
         }
 
-        WithShortcut(shortcut =>
+        WithShortcut(AppPaths.DesktopShortcut, shortcut =>
         {
             Type type = shortcut.GetType();
             type.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { executablePath });
             type.InvokeMember("Arguments", BindingFlags.SetProperty, null, shortcut, new object[] { arguments });
-            type.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { executablePath });
+            type.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { icon });
             type.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut,
                 new object[] { Path.GetDirectoryName(executablePath) ?? AppContext.BaseDirectory });
-            type.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut,
-                new object[] { "以本地代理启动 ChatGPT（无需系统代理/TUN）" });
+            type.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut, new object[] { Description });
             type.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
         });
     }
 
     public void DeleteDesktopShortcutIfOurs()
     {
+        TryDelete(AppPaths.DesktopShortcut, AppPaths.ExecutablePath);
+        DeleteLegacyShortcuts(AppPaths.ExecutablePath);
+    }
+
+    private static void DeleteLegacyShortcuts(string executablePath)
+    {
+        foreach (string name in AppPaths.LegacyDesktopShortcutNames)
+        {
+            TryDelete(Path.Combine(AppPaths.DesktopFolder, name), executablePath);
+        }
+    }
+
+    private static void TryDelete(string shortcutPath, string executablePath)
+    {
         try
         {
-            if (PointsTo(AppPaths.ExecutablePath))
+            if (PointsTo(shortcutPath, executablePath))
             {
-                File.Delete(AppPaths.DesktopShortcut);
+                File.Delete(shortcutPath);
             }
         }
         catch
@@ -61,16 +81,16 @@ public sealed class ShellShortcutService : IShortcutService
         }
     }
 
-    private static bool PointsTo(string executablePath)
+    private static bool PointsTo(string shortcutPath, string executablePath)
     {
-        if (!File.Exists(AppPaths.DesktopShortcut))
+        if (!File.Exists(shortcutPath))
         {
             return false;
         }
 
         try
         {
-            return WithShortcut(shortcut =>
+            return WithShortcut(shortcutPath, shortcut =>
             {
                 object? target = shortcut.GetType().InvokeMember(
                     "TargetPath", BindingFlags.GetProperty, null, shortcut, null);
@@ -83,22 +103,44 @@ public sealed class ShellShortcutService : IShortcutService
         }
     }
 
-    private static void WithShortcut(Action<object> work) =>
-        WithShortcut<object?>(shortcut =>
+    private static bool IconIs(string shortcutPath, string iconPath)
+    {
+        try
+        {
+            string? location = WithShortcut(shortcutPath, shortcut => shortcut.GetType().InvokeMember(
+                "IconLocation", BindingFlags.GetProperty, null, shortcut, null) as string);
+
+            if (string.IsNullOrEmpty(location))
+            {
+                return false;
+            }
+
+            // IconLocation 形如 "C:\path\x.ico,0"，比较时去掉索引
+            string trimmed = location!.Split(',')[0].Trim().Trim('"');
+            return string.Equals(trimmed, iconPath, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void WithShortcut(string path, Action<object> work) =>
+        WithShortcut<object?>(path, shortcut =>
         {
             work(shortcut);
             return null;
         });
 
-    /// <summary>打开桌面快捷方式并交给回调，用完自动释放 COM 对象。</summary>
-    private static T WithShortcut<T>(Func<object, T> work)
+    /// <summary>打开指定快捷方式文件并交给回调，用完自动释放 COM 对象。</summary>
+    private static T WithShortcut<T>(string path, Func<object, T> work)
     {
         object shell = CreateShell();
         try
         {
             object shortcut = shell.GetType().InvokeMember(
                 "CreateShortcut", BindingFlags.InvokeMethod, null, shell,
-                new object[] { AppPaths.DesktopShortcut })
+                new object[] { path })
                 ?? throw new InvalidOperationException("创建快捷方式失败");
 
             try

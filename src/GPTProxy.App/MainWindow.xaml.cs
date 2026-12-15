@@ -247,12 +247,19 @@ public partial class MainWindow : Window
 
         SetDot(AppDot, app is not null, app is null);
         SetDot(PortDot, status.PortOpen, false);
-        // 环境变量现在是启动时临时写入、随后还原，所以“未设置”是正常状态，不再标黄告警。
-        SetDot(EnvDot, status.EnvMatches, false);
+        // 环境变量是启动时临时写入、随后还原的：常态就是“没有占用”，只有真的留下残留才标黄。
+        bool hasEnvResidue = status.HasEnvResidue;
+        SetDot(EnvDot, !hasEnvResidue, hasEnvResidue);
 
         AppChipText.Text = app is null ? "未找到 ChatGPT" : "ChatGPT 已安装";
         PortChipText.Text = status.PortOpen ? "代理端口正常" : "端口未监听";
-        EnvChipText.Text = status.EnvMatches ? "环境变量临时写入" : "环境变量按需写入";
+        EnvChipText.Text = hasEnvResidue
+            ? "环境变量有残留"
+            : app is { IsPackaged: false }
+                ? "独立版 · 不写注册表"
+                : status.EnvInjectedRecently
+                    ? "启动后已还原"
+                    : "环境变量未占用";
 
         AppRowDot.Fill = app is null ? DangerBrush : SuccessBrush;
         AppValueText.Text = app is null
@@ -584,7 +591,7 @@ public partial class MainWindow : Window
                 }
 
                 _service.CreateDesktopShortcut();
-                return "已创建桌面快捷方式「GPTProxy（本地代理）」，点击它即可带代理启动。";
+                return "已创建桌面快捷方式「ChatGPT（代理）」，点击它即可带代理启动。";
             }
             catch (Exception ex)
             {
@@ -611,8 +618,8 @@ public partial class MainWindow : Window
                     "只在点「启动 ChatGPT」到 ChatGPT 进程创建完成这一两秒内写入：应用商店版写用户环境变量，" +
                     "独立安装版直接注入 ChatGPT 子进程。进程一建好就按快照还原，之后打开的 git、npm、pip 读不到这些变量。"),
                 new DialogSection("桌面快捷方式",
-                    "「GPTProxy（本地代理）」只在本工具里创建和移除，不碰系统里其它 ChatGPT 快捷方式。" +
-                    "点它等于打开本程序并自动启动 ChatGPT。"),
+                    "「ChatGPT（代理）」只在本工具里创建和移除，不碰系统里其它 ChatGPT 快捷方式。" +
+                    "图标取自本机安装的 ChatGPT，点它等于打开本程序并自动启动 ChatGPT。"),
                 new DialogSection("清理残留",
                     "只做两件事：把仍然残留的环境变量按快照还原，删除本工具创建的快捷方式。" +
                     "没有可清理的内容时按钮是灰的，正常使用不会留下东西。")
