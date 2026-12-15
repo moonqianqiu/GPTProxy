@@ -19,6 +19,8 @@ public partial class AppDialog : Window
     {
         InitializeComponent();
 
+        // 窗口标题同步成对话框标题：任务栏/读屏和 Alt+Tab 都会念这个名字
+        Title = title;
         TitleText.Text = title;
         ConfirmButton.Content = confirmText;
 

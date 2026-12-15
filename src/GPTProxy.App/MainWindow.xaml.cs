@@ -132,16 +132,7 @@ public partial class MainWindow : Window
 
             ContentScroll.UpdateLayout();
 
-            // ExtentHeight = 内容真实高度（含 ContentHost 外边距），ViewportHeight = 当前可视高度
-            double extent = ContentScroll.ExtentHeight;
-            if (extent <= 0)
-            {
-                return;
-            }
-
-            double overflow = extent - ContentScroll.ViewportHeight;
-            double target = 48 + extent + 2;
-            double max = SystemParameters.WorkArea.Height * 0.92;
+            double max = SystemParameters.WorkArea.Height * 0.95;
 
             // 用户自己拖过窗口大小后就不再自动改高度：内容多了会出现滚动条，但窗口不会跳。
             if (!double.IsNaN(_autoHeight) && Math.Abs(Height - _autoHeight) > 1)
@@ -149,12 +140,30 @@ public partial class MainWindow : Window
                 return;
             }
 
-            if (overflow > 0.5 && Height + overflow < max)
+            // 直接量内容自身的高度，而不是 ExtentHeight/ViewportHeight 的差值：
+            // 滚动条出现或消失会改变可视宽度、文字重新折行，两次取整会算出两个不同结果，
+            // 窗口就会连着跳两下（用户看到的“闪一下”）。按“不出现滚动条”的宽度量一次即可定高。
+            double availableWidth = ContentScroll.ActualWidth
+                                    - ContentScroll.Padding.Left - ContentScroll.Padding.Right
+                                    - SystemParameters.VerticalScrollBarWidth;
+            if (availableWidth <= 0)
             {
-                target = Math.Max(target, Height + overflow);
+                return;
             }
 
-            target = Math.Min(target, max);
+            ContentHost.Measure(new Size(availableWidth, double.PositiveInfinity));
+            double extent = ContentHost.DesiredSize.Height
+                            + ContentScroll.Padding.Top + ContentScroll.Padding.Bottom;
+            if (extent <= 0)
+            {
+                return;
+            }
+
+            // 标题栏 + 边框的实际高度随 DPI 取整，用布局实测值而不是写死 48+2
+            double chrome = ContentScroll.ActualHeight > 0
+                ? Height - ContentScroll.ActualHeight
+                : 50;
+            double target = Math.Min(extent + chrome + 1, max);
 
             if (Math.Abs(Height - target) > 0.5)
             {
@@ -167,7 +176,7 @@ public partial class MainWindow : Window
                     ScheduleRefit();
                 }
             }
-        }), DispatcherPriority.Loaded);
+        }), DispatcherPriority.Render);
     }
 
     private void OnStateChanged(object? sender, EventArgs e)
