@@ -18,14 +18,23 @@ public partial class MainWindow : Window
     private static readonly SolidColorBrush DangerBrush = new(Color.FromRgb(229, 83, 75));
     private static readonly SolidColorBrush NeutralBrush = new(Color.FromRgb(140, 140, 140));
 
+    /// <summary>界面日志超过这个长度就截断，只保留最后一段，避免无限增长。</summary>
+    private const int LogTrimThreshold = 60000;
+
+    private const int LogTrimKeep = 40000;
+
     private readonly ProxyManagerService _service;
     private readonly DispatcherTimer _settingsSaveTimer;
     private string? _startupMessage;
     private StatusSnapshot? _lastStatus;
     private bool _busy;
     private bool _loadingSettings;
-    private bool _canClean;
-    private bool _hasShortcut;
+
+    /// <summary>有没有可清理的残留；跟着最近一次检测结果走，不单独存一份。</summary>
+    private bool CanClean => _lastStatus?.HasResidue == true;
+
+    /// <summary>桌面上有没有本工具创建的快捷方式。</summary>
+    private bool HasShortcut => _lastStatus?.HasShortcut == true;
 
     public MainWindow()
         : this(null)
@@ -241,7 +250,6 @@ public partial class MainWindow : Window
         // 环境变量现在是启动时临时写入、随后还原，所以“未设置”是正常状态，不再标黄告警。
         SetDot(EnvDot, status.EnvMatches, false);
 
-        RefitHeight();
         AppChipText.Text = app is null ? "未找到 ChatGPT" : "ChatGPT 已安装";
         PortChipText.Text = status.PortOpen ? "代理端口正常" : "端口未监听";
         EnvChipText.Text = status.EnvMatches ? "环境变量临时写入" : "环境变量按需写入";
@@ -275,11 +283,9 @@ public partial class MainWindow : Window
             RunValueText.Text = "运行中 · 未走代理";
         }
 
-        _canClean = status.HasResidue;
-        _hasShortcut = status.HasShortcut;
-        RestoreButton.IsEnabled = !_busy && _canClean;
-        ShortcutButton.Content = _hasShortcut ? "移除桌面快捷方式" : "创建桌面快捷方式";
-        RestoreButton.ToolTip = _canClean
+        RestoreButton.IsEnabled = !_busy && CanClean;
+        ShortcutButton.Content = HasShortcut ? "移除桌面快捷方式" : "创建桌面快捷方式";
+        RestoreButton.ToolTip = CanClean
             ? "按快照还原残留的环境变量，并删除本工具创建的快捷方式"
             : "没有需要清理的环境变量或快捷方式";
 
@@ -344,7 +350,7 @@ public partial class MainWindow : Window
         BusyBar.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
 
         LaunchButton.IsEnabled = !busy;
-        RestoreButton.IsEnabled = !busy && _canClean;
+        RestoreButton.IsEnabled = !busy && CanClean;
         ShortcutButton.IsEnabled = !busy;
         TestButton.IsEnabled = !busy;
         RefreshButton.IsEnabled = !busy;
@@ -564,9 +570,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        SetBusy(true, _hasShortcut ? "正在移除快捷方式…" : "正在创建快捷方式…");
-
-        bool removing = _hasShortcut;
+        bool removing = HasShortcut;
+        SetBusy(true, removing ? "正在移除快捷方式…" : "正在创建快捷方式…");
         string message = await Task.Run(() =>
         {
             try
@@ -631,9 +636,9 @@ public partial class MainWindow : Window
             string line = $"{entry.Time:HH:mm:ss}  {entry.Text}";
             LogBox.AppendText((LogBox.Text.Length == 0 ? string.Empty : Environment.NewLine) + line);
 
-            if (LogBox.Text.Length > 60000)
+            if (LogBox.Text.Length > LogTrimThreshold)
             {
-                LogBox.Text = LogBox.Text[^40000..];
+                LogBox.Text = LogBox.Text[^LogTrimKeep..];
             }
 
             LogBox.ScrollToEnd();
