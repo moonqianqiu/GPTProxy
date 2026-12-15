@@ -2,7 +2,7 @@
 
 一个只服务 ChatGPT 桌面版的 Windows 本地代理启动器：把本地 HTTP 代理地址交给 ChatGPT，并在启动瞬间临时写入用户级代理环境变量，让 ChatGPT 内部的 Rust / Node 组件也能正常联网；ChatGPT 启动完成后立即按原始值还原。
 
-**v2.1 系列是 WPF + .NET 8 的完全重写版本**，不是任何仓库的分支。项目以 MIT 协议开源，早期实现参考过 [`xztsummer/chatgpt-proxy-manager`](https://github.com/xztsummer/chatgpt-proxy-manager)，但代码、界面和功能均已重新设计。
+**v2.1 系列是 WPF + .NET 8 的完全重写版本**，从 v2.2.0 起产品更名为 GPTProxy（程序名、快捷方式、发布包同步改名），不是任何仓库的分支。项目以 MIT 协议开源，早期实现参考过 [`xztsummer/chatgpt-proxy-manager`](https://github.com/xztsummer/chatgpt-proxy-manager)，但代码、界面和功能均已重新设计。
 
 ---
 
