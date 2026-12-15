@@ -45,18 +45,20 @@ public sealed class WindowsAppLocator : IAppLocator
                     continue;
                 }
 
-                InstalledApp? candidate = ReadPackage(repository, packageFullName);
+                PackageIdentity.TryParseVersion(packageFullName, out Version? version);
+                if (!ShouldTake(version, bestVersion, hasBest: best is not null))
+                {
+                    continue;
+                }
+
+                InstalledApp? candidate = ReadPackage(repository, packageFullName, version);
                 if (candidate is null)
                 {
                     continue;
                 }
 
-                PackageIdentity.TryParseVersion(packageFullName, out Version? version);
-                if (best is null || (version is not null && (bestVersion is null || version > bestVersion)))
-                {
-                    best = candidate;
-                    bestVersion = version;
-                }
+                best = candidate;
+                bestVersion = version;
             }
 
             return best;
@@ -67,7 +69,13 @@ public sealed class WindowsAppLocator : IAppLocator
         }
     }
 
-    private static InstalledApp? ReadPackage(RegistryKey repository, string packageFullName)
+    /// <summary>
+    /// 还没选中任何包时先收一个；之后只接受版本更高的包（包名解析不出版本时不参与比较）。
+    /// </summary>
+    private static bool ShouldTake(Version? candidate, Version? bestVersion, bool hasBest) =>
+        !hasBest || (candidate is not null && (bestVersion is null || candidate > bestVersion));
+
+    private static InstalledApp? ReadPackage(RegistryKey repository, string packageFullName, Version? packageVersion)
     {
         try
         {
@@ -80,14 +88,8 @@ public sealed class WindowsAppLocator : IAppLocator
 
             string displayName = "ChatGPT";
             string appId = "App";
-            string? versionText = null;
+            string? versionText = packageVersion?.ToString();
             string? executable = null;
-
-            PackageIdentity.TryParseVersion(packageFullName, out Version? parsedVersion);
-            if (parsedVersion is not null)
-            {
-                versionText = parsedVersion.ToString();
-            }
 
             string manifestPath = Path.Combine(installPath, "AppxManifest.xml");
             if (File.Exists(manifestPath))

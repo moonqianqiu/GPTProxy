@@ -24,6 +24,7 @@ public interface IProcessController
 public sealed class WindowsProcessController : IProcessController
 {
     private const string ProcessName = "ChatGPT";
+    private const string CodexProcessName = "codex";
     private const string ProxyFlag = "--proxy-server";
 
     private readonly IAppActivator _activator;
@@ -121,21 +122,7 @@ public sealed class WindowsProcessController : IProcessController
 
     public void CloseAll(int waitMs, string? installPath = null)
     {
-        foreach (Process process in Process.GetProcessesByName(ProcessName))
-        {
-            try
-            {
-                process.CloseMainWindow();
-            }
-            catch
-            {
-                // 忽略单个进程失败
-            }
-            finally
-            {
-                process.Dispose();
-            }
-        }
+        ForEachProcess(ProcessName, process => process.CloseMainWindow());
 
         DateTime deadline = DateTime.UtcNow.AddMilliseconds(waitMs);
         while (DateTime.UtcNow < deadline && IsAnyRunning())
@@ -143,44 +130,20 @@ public sealed class WindowsProcessController : IProcessController
             Thread.Sleep(200);
         }
 
-        foreach (Process process in Process.GetProcessesByName(ProcessName))
-        {
-            try
-            {
-                process.Kill();
-            }
-            catch
-            {
-                // 权限不足时忽略
-            }
-            finally
-            {
-                process.Dispose();
-            }
-        }
+        ForEachProcess(ProcessName, process => process.Kill());
 
         // 只清理 ChatGPT 安装目录内的辅助进程，避免误杀用户自己的同名程序（例如 codex CLI）。
         if (!string.IsNullOrEmpty(installPath))
         {
-            foreach (Process process in Process.GetProcessesByName("codex"))
+            string installRoot = installPath;
+            ForEachProcess(CodexProcessName, process =>
             {
-                try
+                string? path = process.MainModule?.FileName;
+                if (path is not null && path.StartsWith(installRoot, StringComparison.OrdinalIgnoreCase))
                 {
-                    string? path = process.MainModule?.FileName;
-                    if (path is not null && path.StartsWith(installPath, StringComparison.OrdinalIgnoreCase))
-                    {
-                        process.Kill();
-                    }
+                    process.Kill();
                 }
-                catch
-                {
-                    // 读不到路径就不动它
-                }
-                finally
-                {
-                    process.Dispose();
-                }
-            }
+            });
         }
 
         Thread.Sleep(400);
@@ -267,6 +230,26 @@ public sealed class WindowsProcessController : IProcessController
         }
 
         return best;
+    }
+
+    /// <summary>逐个处理同名进程，单个失败（已退出、权限不足）不影响其它进程，句柄一定释放。</summary>
+    private static void ForEachProcess(string name, Action<Process> action)
+    {
+        foreach (Process process in Process.GetProcessesByName(name))
+        {
+            try
+            {
+                action(process);
+            }
+            catch
+            {
+                // 进程可能已退出或无权访问
+            }
+            finally
+            {
+                process.Dispose();
+            }
+        }
     }
 
     private static void DisposeAll(IEnumerable<Process> processes)

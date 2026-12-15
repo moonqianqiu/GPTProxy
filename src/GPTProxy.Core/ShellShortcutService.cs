@@ -23,26 +23,17 @@ public sealed class ShellShortcutService : IShortcutService
 {
     public bool DesktopShortcutExists => File.Exists(AppPaths.DesktopShortcut);
 
-    public bool OwnsDesktopShortcut => File.Exists(AppPaths.DesktopShortcut) &&
-                                       PointsTo(AppPaths.ExecutablePath);
+    public bool OwnsDesktopShortcut => PointsTo(AppPaths.ExecutablePath);
 
     public void EnsureDesktopShortcut(string executablePath, string arguments)
     {
-        if (PointsTo(executablePath) && File.Exists(AppPaths.DesktopShortcut))
+        if (PointsTo(executablePath))
         {
             return;
         }
 
-        object? shell = CreateShell();
-        try
+        WithShortcut(shortcut =>
         {
-            object? shortcut = shell.GetType().InvokeMember(
-                "CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { AppPaths.DesktopShortcut });
-            if (shortcut is null)
-            {
-                throw new InvalidOperationException("创建快捷方式失败");
-            }
-
             Type type = shortcut.GetType();
             type.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { executablePath });
             type.InvokeMember("Arguments", BindingFlags.SetProperty, null, shortcut, new object[] { arguments });
@@ -52,24 +43,14 @@ public sealed class ShellShortcutService : IShortcutService
             type.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut,
                 new object[] { "以本地代理启动 ChatGPT（无需系统代理/TUN）" });
             type.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
-
-            Marshal.ReleaseComObject(shortcut);
-        }
-        finally
-        {
-            if (shell is not null && Marshal.IsComObject(shell))
-            {
-                Marshal.ReleaseComObject(shell);
-            }
-        }
+        });
     }
 
     public void DeleteDesktopShortcutIfOurs()
     {
         try
         {
-            if (File.Exists(AppPaths.DesktopShortcut) &&
-                PointsTo(AppPaths.ExecutablePath))
+            if (PointsTo(AppPaths.ExecutablePath))
             {
                 File.Delete(AppPaths.DesktopShortcut);
             }
@@ -82,41 +63,59 @@ public sealed class ShellShortcutService : IShortcutService
 
     private static bool PointsTo(string executablePath)
     {
+        if (!File.Exists(AppPaths.DesktopShortcut))
+        {
+            return false;
+        }
+
         try
         {
-            if (!File.Exists(AppPaths.DesktopShortcut))
+            return WithShortcut(shortcut =>
             {
-                return false;
-            }
-
-            object? shell = CreateShell();
-            try
-            {
-                object? shortcut = shell.GetType().InvokeMember(
-                    "CreateShortcut", BindingFlags.InvokeMethod, null, shell,
-                    new object[] { AppPaths.DesktopShortcut });
-                if (shortcut is null)
-                {
-                    return false;
-                }
-
                 object? target = shortcut.GetType().InvokeMember(
                     "TargetPath", BindingFlags.GetProperty, null, shortcut, null);
-                Marshal.ReleaseComObject(shortcut);
-
                 return string.Equals(target as string, executablePath, StringComparison.OrdinalIgnoreCase);
-            }
-            finally
-            {
-                if (shell is not null && Marshal.IsComObject(shell))
-                {
-                    Marshal.ReleaseComObject(shell);
-                }
-            }
+            });
         }
         catch
         {
             return false;
+        }
+    }
+
+    private static void WithShortcut(Action<object> work) =>
+        WithShortcut<object?>(shortcut =>
+        {
+            work(shortcut);
+            return null;
+        });
+
+    /// <summary>打开桌面快捷方式并交给回调，用完自动释放 COM 对象。</summary>
+    private static T WithShortcut<T>(Func<object, T> work)
+    {
+        object shell = CreateShell();
+        try
+        {
+            object shortcut = shell.GetType().InvokeMember(
+                "CreateShortcut", BindingFlags.InvokeMethod, null, shell,
+                new object[] { AppPaths.DesktopShortcut })
+                ?? throw new InvalidOperationException("创建快捷方式失败");
+
+            try
+            {
+                return work(shortcut);
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(shortcut);
+            }
+        }
+        finally
+        {
+            if (Marshal.IsComObject(shell))
+            {
+                Marshal.ReleaseComObject(shell);
+            }
         }
     }
 

@@ -16,10 +16,9 @@ public sealed class EnvironmentScope
     public const string DefaultNoProxy =
         "localhost,127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16";
 
+    /// <summary>三个代理变量 + NO_PROXY；由 <see cref="ProxyVariableNames"/> 派生，避免两处列表各改一半。</summary>
     private static readonly string[] AllVariableNames =
-    {
-        "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"
-    };
+        ProxyVariableNames.Append(NoProxyVariable).ToArray();
 
     private readonly IEnvironmentStore _store;
 
