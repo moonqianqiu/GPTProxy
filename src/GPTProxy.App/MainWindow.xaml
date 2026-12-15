@@ -42,14 +42,10 @@
             </Grid.ColumnDefinitions>
 
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
-                <Border Width="26" Height="26" CornerRadius="8" Background="{StaticResource AccentBrush}">
-                    <TextBlock Text="&#xE8BD;"
-                               FontFamily="Segoe MDL2 Assets"
-                               FontSize="14.4"
-                               Foreground="White"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center" />
-                </Border>
+                <!-- 直接复用程序图标，保证标题栏徽标与任务栏/快捷方式完全一致 -->
+                <Image Width="26" Height="26"
+                       Source="Assets/Badge.png"
+                       RenderOptions.BitmapScalingMode="HighQuality" />
                 <TextBlock Text="GPTProxy"
                            FontSize="14.4"
                            FontWeight="SemiBold"
