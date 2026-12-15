@@ -32,7 +32,7 @@ ChatGPT Windows 客户端本身不提供代理设置。常见的做法是开启�
 - **桌面快捷方式**：由「创建桌面快捷方式」按钮显式管理，创建后可原地切换为「移除桌面快捷方式」；只创建和删除自己的快捷方式，不接管系统里的 ChatGPT 快捷方式，启动时不会自动创建。
 - **单实例保护**：同一时间只保留一个主界面；启动流程带跨进程互斥，避免连续双击快捷方式时两个实例互相把对方写入的环境变量当成用户原值。
 - **便携数据**：`settings.json`、`environment-snapshot.json`、`app.log` 全部放在 `GPTProxy.exe` 同目录。
-- **命令行**：支持 `--launch` 静默启动、`--test` 连通性自检、`--ui-smoke` 界面冒烟测试。
+- **命令行**：支持 `--launch` 静默启动、`--test` 连通性自检、`--ui-smoke` 界面冒烟测试、`--shot=<路径>` 把界面渲染成 PNG。
 
 ### 明确不做
 
@@ -101,6 +101,7 @@ ChatGPT Windows 客户端本身不提供代理设置。常见的做法是开启�
 GPTProxy.exe --launch      # 静默启动 ChatGPT（供快捷方式使用）
 GPTProxy.exe --test        # 只做连通性测试；0=通过，2=失败
 GPTProxy.exe --ui-smoke    # 创建窗口、改端口、点击测试按钮后退出（CI 用）
+GPTProxy.exe --shot=out.png  # 把主界面渲染成 PNG，并记录文本元素的实测高度（排查排版用）
 ```
 
 ---
