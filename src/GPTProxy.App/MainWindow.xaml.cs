@@ -23,6 +23,8 @@ public partial class MainWindow : Window
     private StatusSnapshot? _lastStatus;
     private bool _busy;
     private bool _loadingSettings;
+    private bool _canClean;
+    private bool _hasShortcut;
 
     public MainWindow()
         : this(null)
@@ -102,10 +104,6 @@ public partial class MainWindow : Window
     private void OnLogToggled(object sender, RoutedEventArgs e) => RefitHeight();
 
     private int _refitPass;
-
-    private bool _canClean;
-
-    private bool _hasShortcut;
 
     /// <summary>按内容高度调整窗口，避免底部留白或出现滚动条。</summary>
     private void RefitHeight()
@@ -476,8 +474,8 @@ public partial class MainWindow : Window
 
         MessageBoxResult confirm = MessageBox.Show(
             this,
-            "将删除本工具写入的环境变量（按原始值恢复）和桌面快捷方式，不会改动 ChatGPT 本体。",
-            "还原",
+            "将按快照还原本工具写入的环境变量，并删除本工具创建的桌面快捷方式，不会改动 ChatGPT 本体。",
+            "清理残留",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning);
 
@@ -516,13 +514,16 @@ public partial class MainWindow : Window
 
         SetBusy(true, _hasShortcut ? "正在移除快捷方式…" : "正在创建快捷方式…");
 
+        bool removing = _hasShortcut;
         string message = await Task.Run(() =>
         {
             try
             {
-                if (_service.RemoveDesktopShortcut())
+                if (removing)
                 {
-                    return "已移除桌面快捷方式。";
+                    return _service.RemoveDesktopShortcut()
+                        ? "已移除桌面快捷方式。"
+                        : "桌面上没有本工具创建的快捷方式。";
                 }
 
                 _service.CreateDesktopShortcut();
