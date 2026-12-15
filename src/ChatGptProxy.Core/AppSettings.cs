@@ -22,6 +22,12 @@ public sealed class AppSettings
     /// <summary>在桌面创建「ChatGPT（本地代理）」快捷方式，指向本程序 --launch。</summary>
     public bool CreateDesktopShortcut { get; set; } = true;
 
+    /// <summary>
+    /// 启动完成后立即按快照还原环境变量。ChatGPT 及其子进程在创建时已继承代理设置，
+    /// 还原后注册表里不留值，其它程序不会被顺带代理。
+    /// </summary>
+    public bool RestoreEnvironmentAfterLaunch { get; set; } = true;
+
     [JsonIgnore]
     public ProxyEndpoint Endpoint => new() { Host = ProxyHost, Port = ProxyPort };
 

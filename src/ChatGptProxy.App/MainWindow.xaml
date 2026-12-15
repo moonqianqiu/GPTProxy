@@ -201,12 +201,12 @@
                                        Foreground="{StaticResource TextTertiaryBrush}" />
                             <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,14,0,12" />
                             <CheckBox x:Name="EnvCheckBox"
-                                      Content="写入用户环境变量（HTTP_PROXY / HTTPS_PROXY 等）"
+                                      Content="启动时临时写入用户环境变量（HTTP_PROXY 等）"
                                       Checked="OnOptionChanged" Unchecked="OnOptionChanged" />
                             <TextBlock Text="修改代理地址后会自动保存；点击「测试连通性」或「重新检测」查看新地址状态。"
                                        FontSize="14.4" TextWrapping="Wrap" Margin="0,2,0,6"
                                        Foreground="{StaticResource TextSecondaryBrush}" />
-                            <TextBlock Text="会影响之后新启动的命令行程序（如 git、npm、pip 等）；已运行的程序、服务和浏览器不受影响。点击「还原」按原始值恢复。"
+                            <TextBlock Text="只在启动 ChatGPT 时临时写入，启动完成后立即按原始值还原，不会长期占用你的环境变量，也不会影响之后打开的命令行程序（如 git、npm、pip 等）。"
                                        FontSize="14.4" TextWrapping="Wrap" Margin="0,0,0,8"
                                        Foreground="{StaticResource TextSecondaryBrush}" />
                             <CheckBox x:Name="ShortcutCheckBox"

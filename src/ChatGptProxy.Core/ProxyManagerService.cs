@@ -40,6 +40,9 @@ public sealed class ProxyManagerService
     private readonly IProxyProbe _probe;
     private readonly string _snapshotPath;
 
+    /// <summary>启动后等这么久再还原环境变量，给激活器/进程创建留出读取环境的时间。</summary>
+    private readonly int _postLaunchRestoreDelayMs;
+
     public ProxyManagerService(
         AppSettings settings,
         IAppLocator locator,
@@ -48,8 +51,10 @@ public sealed class ProxyManagerService
         IEnvironmentStore environmentStore,
         IShortcutService shortcuts,
         IProxyProbe probe,
-        string snapshotPath)
+        string snapshotPath,
+        int postLaunchRestoreDelayMs = 800)
     {
+        _postLaunchRestoreDelayMs = postLaunchRestoreDelayMs;
         _settings = settings;
         _locator = locator;
         _activator = activator;
@@ -107,33 +112,67 @@ public sealed class ProxyManagerService
             return new LaunchResult(LaunchResultKind.Failed, "未找到 ChatGPT 桌面版，请确认已安装。");
         }
 
+        EnvironmentSnapshot? applied = null;
+
+        try
+        {
+            return LaunchCore(app, endpoint, restartUnproxied, createShortcut, out applied);
+        }
+        finally
+        {
+            // ChatGPT 的进程树在创建时已经继承了代理设置，注册表里不必长期保留；
+            // 还原掉才不会把之后启动的 git / npm / pip 等命令行程序一起带进代理。
+            if (applied is not null && _settings.RestoreEnvironmentAfterLaunch)
+            {
+                RestoreReport report = _scope.Restore(applied);
+                AppLog.Write(
+                    report.Changed
+                        ? "ChatGPT 已启动，已按原始值还原用户环境变量（本次仅在启动时临时生效）"
+                        : "ChatGPT 已启动，环境变量未残留",
+                    LogLevel.Detail);
+            }
+        }
+    }
+
+    private LaunchResult LaunchCore(
+        InstalledApp app,
+        ProxyEndpoint endpoint,
+        bool restartUnproxied,
+        bool createShortcut,
+        out EnvironmentSnapshot? applied)
+    {
+        applied = null;
+
         if (_settings.SetUserEnvironmentVariables)
         {
             EnvironmentSnapshot? snapshot = SnapshotStore.Load(_snapshotPath);
             if (snapshot is null)
             {
                 snapshot = _scope.Capture(endpoint);
-                try
-                {
-                    SnapshotStore.Save(snapshot, _snapshotPath);
-                }
-                catch (Exception ex)
-                {
-                    AppLog.Write("写入环境变量快照失败：" + ex.Message, LogLevel.Error);
-                    return new LaunchResult(LaunchResultKind.Failed,
-                        "无法在程序目录写入环境变量快照。请把 ChatGptProxy.exe 放到有写入权限的文件夹后重试。");
-                }
-
                 AppLog.Write("已记录环境变量原始值，还原时可精确恢复", LogLevel.Detail);
             }
 
-            snapshot.AppliedNoProxy ??= EnvironmentScope.MergeNoProxy(
+            // 每次启动都刷新“即将写入的值”，否则改过端口后按旧地址还原会误判成“被其它程序改过”而留下残留。
+            snapshot.ProxyUrl = endpoint.Url;
+            snapshot.AppliedNoProxy = EnvironmentScope.MergeNoProxy(
                 snapshot.Values.TryGetValue(EnvironmentScope.NoProxyVariable, out string? originalNoProxy)
                     ? originalNoProxy
                     : null);
 
+            try
+            {
+                SnapshotStore.Save(snapshot, _snapshotPath);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write("写入环境变量快照失败：" + ex.Message, LogLevel.Error);
+                return new LaunchResult(LaunchResultKind.Failed,
+                    "无法在程序目录写入环境变量快照。请把 ChatGptProxy.exe 放到有写入权限的文件夹后重试。");
+            }
+
             _scope.Apply(endpoint, snapshot.AppliedNoProxy);
-            AppLog.Write($"已设置用户环境变量 = {endpoint.Url}", LogLevel.Success);
+            applied = snapshot;
+            AppLog.Write($"已临时写入用户环境变量 = {endpoint.Url}", LogLevel.Success);
         }
         else
         {
@@ -185,7 +224,26 @@ public sealed class ProxyManagerService
                 UseShellExecute = false,
                 WorkingDirectory = Path.GetDirectoryName(app.ExecutablePath)
             };
+
+            // 非打包安装的子进程继承的是本进程的环境，读不到刚写进注册表的值，这里直接注入。
+            if (_settings.SetUserEnvironmentVariables && applied is not null)
+            {
+                foreach (string name in EnvironmentScope.ProxyVariableNames)
+                {
+                    startInfo.Environment[name] = endpoint.Url;
+                }
+
+                startInfo.Environment[EnvironmentScope.NoProxyVariable] =
+                    applied.AppliedNoProxy ?? EnvironmentScope.DefaultNoProxy;
+            }
+
             Process.Start(startInfo);
+        }
+
+        // 先等进程真正创建完（激活器读环境就发生在这个瞬间），再交给 finally 还原。
+        if (applied is not null && _settings.RestoreEnvironmentAfterLaunch && _postLaunchRestoreDelayMs > 0)
+        {
+            Thread.Sleep(_postLaunchRestoreDelayMs);
         }
 
         _processes.BringWindowToFront(12);

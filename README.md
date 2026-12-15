@@ -1,6 +1,6 @@
 # ChatGPT 代理助手
 
-一个只服务 ChatGPT 桌面版的 Windows 本地代理启动器：把本地 HTTP 代理地址交给 ChatGPT，并同步写入用户级代理环境变量，让 ChatGPT 内部的 Rust / Node 组件也能正常联网。
+一个只服务 ChatGPT 桌面版的 Windows 本地代理启动器：把本地 HTTP 代理地址交给 ChatGPT，并在启动瞬间临时写入用户级代理环境变量，让 ChatGPT 内部的 Rust / Node 组件也能正常联网；ChatGPT 启动完成后立即按原始值还原。
 
 **v2.1 系列是 WPF + .NET 8 的完全重写版本**，不是任何仓库的分支。项目以 MIT 协议开源，早期实现参考过 [`xztsummer/chatgpt-proxy-manager`](https://github.com/xztsummer/chatgpt-proxy-manager)，但代码、界面和功能均已重新设计。
 
@@ -14,7 +14,7 @@ ChatGPT Windows 客户端本身不提供代理设置。常见的做法是开启�
 
 1. 找到已安装的 ChatGPT 桌面版；
 2. 检测本地代理端口是否可用；
-3. 用 `--proxy-server` 参数启动 ChatGPT，并把代理地址写进用户级环境变量。
+3. 用 `--proxy-server` 参数启动 ChatGPT，并在启动瞬间临时写入用户级环境变量（启动完成后立即还原）。
 
 它不开启系统代理，不安装驱动，不接管网络，也不需要管理员权限。
 
@@ -26,7 +26,7 @@ ChatGPT Windows 客户端本身不提供代理设置。常见的做法是开启�
 - **代理连通性检测**：先测 TCP 端口，再发 HTTP `CONNECT` 请求确认代理真的能转发，而不是只看端口是否打开。
 - **带代理启动**：通过 COM `IApplicationActivationManager` 激活 MSIX 应用，或直接启动独立版 exe；已运行时切换到前台。
 - **未走代理实例处理**：检测到 ChatGPT 已运行但没有代理参数时，提示是否关闭并重启。
-- **用户环境变量**：写入 `HKCU\Environment` 的 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY`；写入前保存原值，还原时按快照恢复。
+- **临时环境变量**：启动时把 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY` 写入 `HKCU\Environment`，ChatGPT 进程创建完就按快照还原——变量只在启动的那一两秒存在，不会把之后打开的命令行程序一起带进代理。
 - **保留用户 `NO_PROXY`**：在用户已有规则后追加 `localhost`、回环地址和内网网段，不覆盖用户自己的配置。
 - **桌面快捷方式**：可选创建「ChatGPT（本地代理）」，只创建和删除自己的快捷方式，不接管系统里的 ChatGPT 快捷方式。
 - **便携数据**：`settings.json`、`environment-snapshot.json`、`app.log` 全部放在 `ChatGptProxy.exe` 同目录。
@@ -48,9 +48,9 @@ ChatGPT Windows 客户端本身不提供代理设置。常见的做法是开启�
 
 1. **探测应用**：查询 MSIX 包信息，找不到时再检查常见安装目录和注册表。
 2. **探测端口**：对配置的 `host:port` 做 TCP 连接；通过后发送 `CONNECT example.com:443`，验证代理转发能力。
-3. **写入环境变量**：第一次启动时把四个变量的原值保存到 `environment-snapshot.json`，然后写入当前代理地址。
+3. **临时写入环境变量**：第一次启动时把四个变量的原值保存到 `environment-snapshot.json`，写入当前代理地址；ChatGPT 进程创建后立即按快照还原。
 4. **启动 ChatGPT**：MSIX 版使用 `IApplicationActivationManager` 带 `--proxy-server=http://host:port` 激活；独立版直接以该参数启动 exe。
-5. **还原**：读取快照，恢复原值；如果变量在工具之外被其它程序改过，则保留现值并在日志中说明。
+5. **还原**：读取快照，恢复原值；如果变量在工具之外被其它程序改过，则保留现值并在日志中说明。日常启动会在第 4 步之后自动完成这一步，「还原」按钮主要用于清理桌面快捷方式和快照。
 
 ---
 
@@ -78,8 +78,8 @@ ChatGPT Windows 客户端本身不提供代理设置。常见的做法是开启�
 2. 解压到一个**有写入权限**的文件夹（不要放在 `Program Files` 下，除非你确认该目录可写）。
 3. 双击 `ChatGptProxy.exe`。
 4. 填写本地代理地址，默认 `127.0.0.1:7897`；点击「测试连通性」。
-5. 点击「启动 ChatGPT」。需要时勾选「写入用户环境变量」和「创建桌面快捷方式」。
-6. 不再使用时点击「还原（清理环境变量）」。
+5. 点击「启动 ChatGPT」。默认会在启动时临时写入环境变量、并在启动完成后自动还原；也可以在设置里关掉环境变量、或只创建桌面快捷方式。
+6. 不再使用时点击「还原（清理环境变量）」清理快捷方式和残留快照。
 
 程序目录下会出现：
 
@@ -151,7 +151,7 @@ src/
 - 不联网、不上传数据、不含遥测；
 - 只读写当前用户注册表 `HKCU\Environment`，不请求管理员权限；
 - 不修改系统代理、不安装服务或驱动；
-- 环境变量会影响之后新启动且读取代理配置的命令行程序（git / npm / pip / curl 等）；已经运行的程序、服务和浏览器不受影响；
+- 环境变量只在启动 ChatGPT 的一两秒内存在，ChatGPT 的进程树继承后即还原；之后打开的命令行程序（git / npm / pip / curl 等）读不到这些变量；
 - 还原时按快照恢复；如果用户在工具之外改过变量，保留用户现值。
 
 ---

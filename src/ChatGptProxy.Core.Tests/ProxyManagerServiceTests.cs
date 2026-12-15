@@ -101,8 +101,10 @@ public sealed class ProxyManagerServiceTests : IDisposable
     public ProxyManagerServiceTests()
     {
         _snapshotPath = Path.Combine(Path.GetTempPath(), $"cgp-snapshot-{Guid.NewGuid():N}.json");
+        // 测试里不等那 800ms 的启动后延迟
         _service = new ProxyManagerService(
-            _settings, _locator, _activator, _processes, _environment, _shortcuts, _probe, _snapshotPath);
+            _settings, _locator, _activator, _processes, _environment, _shortcuts, _probe, _snapshotPath,
+            postLaunchRestoreDelayMs: 0);
     }
 
     public void Dispose()
@@ -142,8 +144,8 @@ public sealed class ProxyManagerServiceTests : IDisposable
         LaunchResult result = _service.Launch(restartUnproxied: false, createShortcut: true);
 
         Assert.Equal(LaunchResultKind.Launched, result.Kind);
-        Assert.Equal("http://127.0.0.1:7897", _environment.Values["HTTPS_PROXY"]);
-        Assert.Equal(EnvironmentScope.DefaultNoProxy, _environment.Values["NO_PROXY"]);
+        // 启动完成后环境变量已按快照还原，注册表里不留值
+        Assert.Empty(_environment.Values);
         Assert.Equal("OpenAI.Codex_8wekyb3d8bbwe!App", _activator.LastAumid);
         Assert.Equal("--proxy-server=http://127.0.0.1:7897", _activator.LastArguments);
         Assert.Equal(1, _shortcuts.EnsureCalls);
@@ -167,7 +169,45 @@ public sealed class ProxyManagerServiceTests : IDisposable
         EnvironmentSnapshot? second = SnapshotStore.Load(_snapshotPath);
         Assert.NotNull(second);
         Assert.Equal("http://corp:8080", second!.Values["HTTPS_PROXY"]);
-        Assert.Equal("http://127.0.0.1:7897", second.ProxyUrl);
+        // 原始值保持不变，但要写入的地址要跟着最新设置走，否则还原时会误判成“被别人改过”
+        Assert.Equal("http://127.0.0.1:7898", second.ProxyUrl);
+    }
+
+    [Fact]
+    public void Launch_RestoresOriginalEnvironmentAfterStart()
+    {
+        _environment.Values["HTTPS_PROXY"] = "http://corp:8080";
+        _environment.Values["NO_PROXY"] = "corp.local";
+
+        LaunchResult result = _service.Launch(false, false);
+
+        Assert.Equal(LaunchResultKind.Launched, result.Kind);
+        Assert.Equal("http://corp:8080", _environment.Values["HTTPS_PROXY"]);
+        Assert.Equal("corp.local", _environment.Values["NO_PROXY"]);
+        Assert.False(_environment.Values.ContainsKey("HTTP_PROXY"));
+        Assert.True(File.Exists(_snapshotPath), "快照保留，便于手动还原快捷方式");
+    }
+
+    [Fact]
+    public void Launch_WhenAutoRestoreDisabled_KeepsEnvironmentApplied()
+    {
+        _settings.RestoreEnvironmentAfterLaunch = false;
+
+        _service.Launch(false, false);
+
+        Assert.Equal("http://127.0.0.1:7897", _environment.Values["HTTPS_PROXY"]);
+    }
+
+    [Fact]
+    public void Launch_ChangingPortBeforeRestore_LeavesNoResidue()
+    {
+        _environment.Values["HTTPS_PROXY"] = "http://corp:8080";
+        _service.Launch(false, false);
+
+        _settings.ProxyPort = 7898;
+        _service.Launch(false, false);
+
+        Assert.Equal("http://corp:8080", _environment.Values["HTTPS_PROXY"]);
     }
 
     [Fact]
@@ -223,6 +263,8 @@ public sealed class ProxyManagerServiceTests : IDisposable
     [Fact]
     public void Restore_RestoresOriginalEnvironmentAndCleansShortcut()
     {
+        // 关掉启动后自动还原，让环境变量保持“已写入”状态，验证手动还原路径
+        _settings.RestoreEnvironmentAfterLaunch = false;
         _environment.Values["HTTPS_PROXY"] = "http://corp:8080";
         _service.Launch(false, true);
 
@@ -231,6 +273,21 @@ public sealed class ProxyManagerServiceTests : IDisposable
         Assert.True(result.Changed);
         Assert.Equal("http://corp:8080", _environment.Values["HTTPS_PROXY"]);
         Assert.False(_environment.Values.ContainsKey("HTTP_PROXY"));
+        Assert.Equal(1, _shortcuts.DeleteCalls);
+        Assert.False(File.Exists(_snapshotPath));
+    }
+
+    [Fact]
+    public void Restore_AfterAutoRestore_OnlyCleansShortcutAndSnapshot()
+    {
+        _environment.Values["HTTPS_PROXY"] = "http://corp:8080";
+        _service.Launch(false, true);
+        _shortcuts.DesktopShortcutExists = true;
+
+        RestoreResult result = _service.Restore(closeApp: false);
+
+        Assert.True(result.Changed);
+        Assert.Equal("http://corp:8080", _environment.Values["HTTPS_PROXY"]);
         Assert.Equal(1, _shortcuts.DeleteCalls);
         Assert.False(File.Exists(_snapshotPath));
     }

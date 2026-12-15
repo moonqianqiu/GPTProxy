@@ -217,12 +217,13 @@ public partial class MainWindow : Window
 
         SetDot(AppDot, app is not null, app is null);
         SetDot(PortDot, status.PortOpen, false);
-        SetDot(EnvDot, status.EnvMatches, !status.EnvMatches && !string.IsNullOrEmpty(status.EnvProxyUrl));
+        // 环境变量现在是启动时临时写入、随后还原，所以“未设置”是正常状态，不再标黄告警。
+        SetDot(EnvDot, status.EnvMatches, false);
 
         RefitHeight();
         AppChipText.Text = app is null ? "未找到 ChatGPT" : "ChatGPT 已安装";
         PortChipText.Text = status.PortOpen ? "代理端口正常" : "端口未监听";
-        EnvChipText.Text = status.EnvMatches ? "环境变量已设置" : "环境变量未设置";
+        EnvChipText.Text = status.EnvMatches ? "环境变量临时写入" : "环境变量按需写入";
 
         AppRowDot.Fill = app is null ? DangerBrush : SuccessBrush;
         AppValueText.Text = app is null
@@ -260,16 +261,16 @@ public partial class MainWindow : Window
                 $"无法连接 {endpoint.Display}，请先启动代理客户端，或修改代理地址后重新检测。");
             HintText.Text = "请先启动代理客户端";
         }
-        else if (status.EnvMatches)
+        else if (status.AppRunningWithProxy || status.EnvMatches)
         {
             SetHero(SuccessBrush, "\uE73E", "代理已就绪",
-                $"点击「启动 ChatGPT」，流量经 {endpoint.Url} 转发，无需开启系统代理或 TUN。");
+                $"ChatGPT 正通过 {endpoint.Url} 转发，无需开启系统代理或 TUN；环境变量仅在启动时临时生效。");
             HintText.Text = "当前状态：已配置";
         }
         else
         {
             SetHero(NeutralBrush, "\uE946", "尚未开启",
-                "确认代理地址后点击「启动 ChatGPT」，工具会写入环境变量并带代理参数启动。");
+                "确认代理地址后点击「启动 ChatGPT」，工具会临时写入环境变量并带代理参数启动，随后自动还原。");
             HintText.Text = "推荐操作：启动 ChatGPT";
         }
     }
