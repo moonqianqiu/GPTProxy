@@ -2,7 +2,7 @@
 
 一个只服务 ChatGPT 桌面版的 Windows 本地代理启动器：把本地 HTTP 代理地址交给 ChatGPT，并同步写入用户级代理环境变量，让 ChatGPT 内部的 Rust / Node 组件也能正常联网。
 
-**v2.1.8 是 WPF + .NET 8 的完全重写版本**，不是任何仓库的分支。项目以 MIT 协议开源，早期实现参考过 [`xztsummer/chatgpt-proxy-manager`](https://github.com/xztsummer/chatgpt-proxy-manager)，但代码、界面和功能均已重新设计。
+**v2.1 系列是 WPF + .NET 8 的完全重写版本**，不是任何仓库的分支。项目以 MIT 协议开源，早期实现参考过 [`xztsummer/chatgpt-proxy-manager`](https://github.com/xztsummer/chatgpt-proxy-manager)，但代码、界面和功能均已重新设计。
 
 ---
 
@@ -63,8 +63,8 @@ ChatGPT Windows 客户端本身不提供代理设置。常见的做法是开启�
 
 > 发布包有两种，按需选择：
 >
-> - **轻量版** `ChatGptProxy-win-x64-v*.zip`：约 217 KB，需要系统已安装 **.NET 8 Desktop Runtime**；
-> - **独立版** `ChatGptProxy-standalone-win-x64-v*.zip`：约 66 MB，单文件自包含，不需要安装 .NET 运行时，首次启动会解压原生组件到临时目录，启动稍慢。
+> - **轻量版** `ChatGptProxy-win-x64-v*.zip`：约 221 KB，需要系统已安装 **.NET 8 Desktop Runtime**；
+> - **独立版** `ChatGptProxy-standalone-win-x64-v*.zip`：约 63 MB，单文件自包含，不需要安装 .NET 运行时，首次启动会解压原生组件到临时目录，启动稍慢。
 >
 > 这是 .NET 桌面应用常见的发布方式：轻量包给已装运行时的用户，独立包给不想装运行时的用户。
 
@@ -158,7 +158,7 @@ src/
 
 ## 与上游的关系
 
-本项目最初参考了 `xztsummer/chatgpt-proxy-manager` 的思路，但 v2.1.8 已经是一次完全重写：
+本项目最初参考了 `xztsummer/chatgpt-proxy-manager` 的思路，从 v2.1.8 起已经是一次完全重写：
 
 - 从 WinUI 3 + Windows App SDK 迁移到 **WPF + .NET 8**；
 - 重新设计 Core 分层、环境变量快照/恢复、代理连通性检测和界面；
