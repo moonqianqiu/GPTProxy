@@ -171,12 +171,15 @@ public sealed class EnvironmentScope
     }
 
     /// <summary>三个代理变量里是否还有值等于本工具写入的地址（说明有残留）。</summary>
-    public bool HasAnyProxyVariable(ProxyEndpoint endpoint)
+    public bool HasAnyProxyVariable(ProxyEndpoint endpoint) => HasAnyProxyVariable(endpoint.Url);
+
+    /// <summary>同上，但按任意地址判断（用于比对旧快照里记下的地址）。</summary>
+    public bool HasAnyProxyVariable(string url)
     {
         foreach (string name in ProxyVariableNames)
         {
             string? current = _store.Get(name);
-            if (current is not null && Equals(current, endpoint.Url))
+            if (current is not null && Equals(current, url))
             {
                 return true;
             }

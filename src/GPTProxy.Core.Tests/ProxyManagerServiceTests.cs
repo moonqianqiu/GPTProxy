@@ -86,7 +86,11 @@ internal sealed class FakeShortcutService : IShortcutService
 
     public void EnsureDesktopShortcut(string executablePath, string arguments) => EnsureCalls++;
 
-    public void DeleteDesktopShortcutIfOurs() => DeleteCalls++;
+    public void DeleteDesktopShortcutIfOurs()
+    {
+        DeleteCalls++;
+        DesktopShortcutExists = false;
+    }
 }
 
 internal sealed class FakeProcessLauncher : IProcessLauncher
@@ -184,12 +188,13 @@ public sealed class ProxyManagerServiceTests : IDisposable
         Assert.Equal(0, _shortcuts.EnsureCalls);   // 快捷方式改为按钮显式创建，启动时不再顺带创建
         Assert.Equal(1, _processes.BringToFrontCalls);
         Assert.Equal(0, _launcher.Calls);
-        Assert.True(File.Exists(_snapshotPath));
+        Assert.False(File.Exists(_snapshotPath), "环境已还原，快照不再需要");
     }
 
     [Fact]
     public void Launch_SecondTime_KeepsOriginalSnapshot()
     {
+        _settings.RestoreEnvironmentAfterLaunch = false;   // 保留写入状态，快照才会跨次留存
         _environment.Values["HTTPS_PROXY"] = "http://corp:8080";
 
         _service.Launch(false);
@@ -198,6 +203,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
         Assert.Equal("http://corp:8080", first!.Values["HTTPS_PROXY"]);
 
         _settings.ProxyPort = 7898;
+        _environment.Values["HTTPS_PROXY"] = "http://127.0.0.1:7897";   // 与快照一致，视为我们上次写的
         _service.Launch(false);
 
         EnvironmentSnapshot? second = SnapshotStore.Load(_snapshotPath);
@@ -219,7 +225,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
         Assert.Equal("http://corp:8080", _environment.Values["HTTPS_PROXY"]);
         Assert.Equal("corp.local", _environment.Values["NO_PROXY"]);
         Assert.False(_environment.Values.ContainsKey("HTTP_PROXY"));
-        Assert.True(File.Exists(_snapshotPath), "快照保留，便于手动还原快捷方式");
+        Assert.False(File.Exists(_snapshotPath), "环境已还原，快照不再需要");
     }
 
     [Fact]
@@ -377,6 +383,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
         _settings.RestoreEnvironmentAfterLaunch = false;
         _environment.Values["HTTPS_PROXY"] = "http://corp:8080";
         _service.Launch(false);
+        _shortcuts.DesktopShortcutExists = true;
 
         RestoreResult result = _service.Restore(closeApp: false);
 
@@ -503,5 +510,61 @@ public sealed class ProxyManagerServiceTests : IDisposable
 
         Assert.False(status.HasEnvResidue);
         Assert.Equal("corp.local", _environment.Values["NO_PROXY"]);
+    }
+
+    [Fact]
+    public void Launch_SecondRun_KeepsValueUserChangedBetweenLaunches()
+    {
+        _environment.Values["HTTPS_PROXY"] = "http://corp:8080";
+        _service.Launch(false);
+        Assert.Equal("http://corp:8080", _environment.Values["HTTPS_PROXY"]);
+
+        // 用户在两次启动之间把代理换成了别的
+        _environment.Values["HTTPS_PROXY"] = "http://new-corp:9090";
+
+        _service.Launch(false);
+
+        Assert.Equal("http://new-corp:9090", _environment.Values["HTTPS_PROXY"]);
+    }
+
+    [Fact]
+    public void Launch_AfterCrashWithResidue_UsesOldSnapshotAsBaseline()
+    {
+        // 模拟上次启动写完环境变量后进程被杀：注册表里留着我们的值，快照也在
+        _environment.Values["HTTPS_PROXY"] = "http://corp:8080";
+        var snapshot = new EnvironmentSnapshot { ProxyUrl = "http://127.0.0.1:7897" };
+        snapshot.Values["HTTPS_PROXY"] = "http://corp:8080";
+        snapshot.Values["HTTP_PROXY"] = null;
+        snapshot.Values["ALL_PROXY"] = null;
+        snapshot.Values["NO_PROXY"] = null;
+        SnapshotStore.Save(snapshot, _snapshotPath);
+        _environment.Values["HTTPS_PROXY"] = "http://127.0.0.1:7897";
+
+        _service.Launch(false);
+
+        // 用旧基线还原回用户原值，而不是把我们的残留当成“用户原值”
+        Assert.Equal("http://corp:8080", _environment.Values["HTTPS_PROXY"]);
+    }
+
+    [Fact]
+    public void Detect_FindsResidueLeftAtOldAddress()
+    {
+        // 快照记的是旧端口，注册表里也还留着旧端口的地址，但设置已经改成新端口
+        var snapshot = new EnvironmentSnapshot { ProxyUrl = "http://127.0.0.1:7897" };
+        snapshot.Values["HTTP_PROXY"] = null;
+        snapshot.Values["HTTPS_PROXY"] = null;
+        snapshot.Values["ALL_PROXY"] = null;
+        snapshot.Values["NO_PROXY"] = null;
+        SnapshotStore.Save(snapshot, _snapshotPath);
+        _environment.Values["HTTPS_PROXY"] = "http://127.0.0.1:7897";
+        _settings.ProxyPort = 7898;
+
+        StatusSnapshot status = _service.Detect();
+
+        Assert.True(status.HasEnvResidue);
+
+        RestoreResult result = _service.Restore(closeApp: false);
+        Assert.True(result.Changed);
+        Assert.False(_environment.Values.ContainsKey("HTTPS_PROXY"));
     }
 }

@@ -223,7 +223,8 @@ public partial class MainWindow : Window
 
     private void ApplyStatus(StatusSnapshot status)
     {
-        ProxyEndpoint endpoint = _service.Settings.Endpoint;
+        // 用检测时真正用的端点渲染，避免用户刚改端口、检测还按旧值跑的瞬间自相矛盾
+        ProxyEndpoint endpoint = status.Endpoint;
         InstalledApp? app = status.App;
 
         SetDot(AppDot, app is not null, app is null);
@@ -273,7 +274,15 @@ public partial class MainWindow : Window
             ? "按快照还原残留的环境变量，并删除本工具创建的快捷方式"
             : "没有需要清理的环境变量或快捷方式";
 
-        if (app is null)
+        if (status.EnvMatches)
+        {
+            // 残留会影响这台机器上所有程序，优先级高于“ChatGPT 有没有装”
+            SetHero(WarningBrush, "\uE7BA", "环境变量里还留着代理",
+                "检测到上次启动写入的环境变量没有还原干净，这会让其它程序也走代理。" +
+                "点击「清理残留」按快照恢复原值。");
+            HintText.Text = "推荐操作：清理残留";
+        }
+        else if (app is null)
         {
             SetHero(DangerBrush, "\uE783", "未找到 ChatGPT 桌面版",
                 "请先从 Microsoft Store 安装 ChatGPT 桌面应用，然后点击「重新检测」。");
@@ -292,7 +301,7 @@ public partial class MainWindow : Window
                 "点击「启动 ChatGPT」会关闭它并按新地址重启。");
             HintText.Text = "推荐操作：重启 ChatGPT";
         }
-        else if (status.AppRunningWithProxy || status.EnvMatches)
+        else if (status.AppRunningWithProxy)
         {
             SetHero(SuccessBrush, "\uE73E", "代理已就绪",
                 $"ChatGPT 正通过 {endpoint.Url} 转发，无需开启系统代理或 TUN；环境变量仅在启动时临时生效。");
@@ -330,6 +339,8 @@ public partial class MainWindow : Window
         ShortcutButton.IsEnabled = !busy;
         TestButton.IsEnabled = !busy;
         RefreshButton.IsEnabled = !busy;
+        HostBox.IsEnabled = !busy;
+        PortBox.IsEnabled = !busy;
 
         if (!string.IsNullOrEmpty(status))
         {
@@ -522,9 +533,19 @@ public partial class MainWindow : Window
         }
 
         SetBusy(true, "正在还原…");
-        RestoreResult result = await Task.Run(() => _service.Restore(closeApp));
-        TestResultText.Text = "尚未测试";
-        SetBusy(false, result.Message);
+        try
+        {
+            RestoreResult result = await Task.Run(() => _service.Restore(closeApp));
+            TestResultText.Text = "尚未测试";
+            SetBusy(false, result.Message);
+        }
+        catch (Exception ex)
+        {
+            // 注册表写入失败等异常不能变成未处理异常把程序带崩
+            AppLog.Write("清理残留失败：" + ex, LogLevel.Error);
+            SetBusy(false, "清理失败");
+            ShowMessage("清理残留失败：" + ex.Message);
+        }
 
         await RefreshAsync();
     }
@@ -547,7 +568,7 @@ public partial class MainWindow : Window
                 {
                     return _service.RemoveDesktopShortcut()
                         ? "已移除桌面快捷方式。"
-                        : "桌面上没有本工具创建的快捷方式。";
+                        : "移除失败：桌面上没有本工具创建的快捷方式，或文件正被占用。";
                 }
 
                 _service.CreateDesktopShortcut();

@@ -23,6 +23,7 @@ public sealed record StatusSnapshot(
     bool AppRunningWithProxy,
     bool HasEnvResidue,
     bool HasShortcut,
+    ProxyEndpoint Endpoint,
     string? RunningProxyUrl = null)
 {
     /// <summary>有没有可以交给「清理残留」处理的东西。</summary>
@@ -110,9 +111,16 @@ public sealed class ProxyManagerService
             : Array.Empty<string>();
         bool runningWithProxy = runningProxyUrls.Any(url => SameProxy(url, endpoint.Url));
 
+        // 改过端口后，残留可能还停在旧地址上；按快照里记的地址再查一次，否则“清理残留”会一直是灰的。
+        string? snapshotUrl = SnapshotStore.Load(_snapshotPath)?.ProxyUrl;
+        bool staleResidue = !string.IsNullOrEmpty(snapshotUrl) &&
+                            !SameProxy(snapshotUrl, endpoint.Url) &&
+                            _scope.HasAnyProxyVariable(snapshotUrl!);
+
         return new StatusSnapshot(
             app, portOpen, envMatches, envProxyUrl, running, runningWithProxy,
-            HasEnvResidue: _scope.HasAnyProxyVariable(endpoint) || _scope.NoProxyLooksOurs(),
+            Endpoint: endpoint,
+            HasEnvResidue: _scope.HasAnyProxyVariable(endpoint) || _scope.NoProxyLooksOurs() || staleResidue,
             HasShortcut: _shortcuts.OwnsDesktopShortcut,
             RunningProxyUrl: runningProxyUrls.Count > 0 ? runningProxyUrls[0] : null);
     }
@@ -126,7 +134,7 @@ public sealed class ProxyManagerService
         AppLog.Write("已创建桌面快捷方式：" + AppPaths.DesktopShortcutName, LogLevel.Success);
     }
 
-    /// <summary>只删除指向本程序的快捷方式，返回是否真的删了。</summary>
+    /// <summary>只删除指向本程序的快捷方式，返回是否真的删掉了。</summary>
     public bool RemoveDesktopShortcut()
     {
         if (!_shortcuts.OwnsDesktopShortcut)
@@ -135,6 +143,14 @@ public sealed class ProxyManagerService
         }
 
         _shortcuts.DeleteDesktopShortcutIfOurs();
+
+        // 删除可能被资源管理器占用而静默失败，这里要确认真没了再报成功
+        if (_shortcuts.OwnsDesktopShortcut)
+        {
+            AppLog.Write("移除桌面快捷方式失败，文件可能被占用", LogLevel.Error);
+            return false;
+        }
+
         AppLog.Write("已移除桌面快捷方式", LogLevel.Success);
         return true;
     }
@@ -196,6 +212,13 @@ public sealed class ProxyManagerService
         try
         {
             RestoreReport report = _scope.Restore(applied);
+
+            // 还原成功后这份基线就没用了，留着只会让下一次启动误按旧值判断
+            if (!_scope.HasAnyProxyVariable(applied.ProxyUrl))
+            {
+                SnapshotStore.Delete(_snapshotPath);
+            }
+
             AppLog.Write(
                 report.Changed
                     ? "ChatGPT 已启动，已按原始值还原用户环境变量（本次仅在启动时临时生效）"
@@ -248,6 +271,15 @@ public sealed class ProxyManagerService
         if (_settings.SetUserEnvironmentVariables && packaged)
         {
             EnvironmentSnapshot? snapshot = SnapshotStore.Load(_snapshotPath);
+
+            // 旧快照只有在“环境里还留着我们写的值”时才可信（说明上次启动中途退出，需要靠它还原）。
+            // 否则这份基线可能已经过时：用户在两次启动之间自己改过代理，按旧基线还原会把用户的新值冲掉。
+            if (snapshot is not null && !_scope.HasAnyProxyVariable(snapshot.ProxyUrl))
+            {
+                AppLog.Write("环境变量已是用户当前值，丢弃上次留下的旧快照并重新记录", LogLevel.Detail);
+                snapshot = null;
+            }
+
             if (snapshot is null)
             {
                 snapshot = _scope.Capture(endpoint);
@@ -359,11 +391,14 @@ public sealed class ProxyManagerService
         SnapshotStore.Delete(_snapshotPath);
         messages.AddRange(report.Actions);
 
-        bool shortcutExisted = _shortcuts.DesktopShortcutExists;
-        _shortcuts.DeleteDesktopShortcutIfOurs();
-        if (shortcutExisted)
+        // 只看我们自己创建的那个快捷方式，用户自己放的 ChatGPT 快捷方式不碰
+        bool ownsShortcut = _shortcuts.OwnsDesktopShortcut;
+        if (ownsShortcut)
         {
-            messages.Add("已清理桌面快捷方式");
+            _shortcuts.DeleteDesktopShortcutIfOurs();
+            messages.Add(_shortcuts.OwnsDesktopShortcut
+                ? "桌面快捷方式删除失败，请手动删除"
+                : "已清理桌面快捷方式");
         }
 
         if (closeApp && _processes.IsAnyRunning())
@@ -373,7 +408,7 @@ public sealed class ProxyManagerService
             messages.Add("已关闭 ChatGPT");
         }
 
-        bool changed = report.Changed || shortcutExisted;
+        bool changed = report.Changed || (ownsShortcut && !_shortcuts.OwnsDesktopShortcut);
         if (!changed && messages.Count == 0)
         {
             messages.Add("没有需要清理的配置");
