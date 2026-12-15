@@ -16,6 +16,24 @@ public sealed class BundledShortcutIcon : IIconProvider
 
     private bool _written;
 
+    private static void RemoveLegacyIcons()
+    {
+        foreach (string file in AppPaths.LegacyIconFiles)
+        {
+            try
+            {
+                if (File.Exists(file))
+                {
+                    File.Delete(file);
+                }
+            }
+            catch
+            {
+                // 删不掉就算了，不影响快捷方式
+            }
+        }
+    }
+
     public string? ShortcutIcon()
     {
         if (_written)
@@ -46,6 +64,7 @@ public sealed class BundledShortcutIcon : IIconProvider
             }
 
             _written = true;
+            RemoveLegacyIcons();
             return AppPaths.ShortcutIconFile;
         }
         catch (Exception ex)

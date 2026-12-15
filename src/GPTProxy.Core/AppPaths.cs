@@ -11,10 +11,10 @@ public static class AppPaths
 
     public static string LogFile => Path.Combine(DataDirectory, "app.log");
 
-    public static string DesktopShortcutName => "ChatGPT（代理）.lnk";
+    public static string DesktopShortcutName => "PChatGPT.lnk";
 
-    /// <summary>从 ChatGPT 安装目录里提取出来的图标，供桌面快捷方式使用。</summary>
-    public static string ShortcutIconFile => Path.Combine(DataDirectory, "chatgpt-icon.ico");
+    /// <summary>随程序释放的快捷方式图标；换个文件名可以避开资源管理器的旧图标缓存。</summary>
+    public static string ShortcutIconFile => Path.Combine(DataDirectory, "PChatGPT.ico");
 
     public static string DesktopFolder =>
         Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
@@ -24,8 +24,15 @@ public static class AppPaths
     /// <summary>改名之前用过的快捷方式名，创建/移除时顺带清掉，避免桌面上留两个入口。</summary>
     public static IReadOnlyList<string> LegacyDesktopShortcutNames { get; } = new[]
     {
+        "ChatGPT（代理）.lnk",
         "GPTProxy（本地代理）.lnk",
         "ChatGPT 代理助手（本地代理）.lnk"
+    };
+
+    /// <summary>旧版本释放过的图标文件名，顺手清掉，避免程序目录里堆着没用的 ico。</summary>
+    public static IReadOnlyList<string> LegacyIconFiles { get; } = new[]
+    {
+        Path.Combine(DataDirectory, "chatgpt-icon.ico")
     };
 
     /// <summary>当前进程的可执行文件（框架依赖发布时是 apphost 的 exe）。</summary>

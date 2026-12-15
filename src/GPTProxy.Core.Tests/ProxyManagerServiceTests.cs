@@ -89,7 +89,6 @@ internal sealed class FakeShortcutService : IShortcutService
 
     public int DeleteCalls { get; private set; }
 
-    public int RefreshIconCalls { get; private set; }
 
     public bool DesktopShortcutExists { get; set; }
 
@@ -100,8 +99,6 @@ internal sealed class FakeShortcutService : IShortcutService
         EnsureCalls++;
         LastIconPath = iconPath;
     }
-
-    public void RefreshIconIfNeeded(string executablePath, string? iconPath) => RefreshIconCalls++;
 
     public void DeleteDesktopShortcutIfOurs()
     {

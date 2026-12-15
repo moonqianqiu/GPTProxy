@@ -144,10 +144,6 @@ public sealed class ProxyManagerService
         AppLog.Write("已创建桌面快捷方式：" + AppPaths.DesktopShortcutName, LogLevel.Success);
     }
 
-    /// <summary>老版本创建的快捷方式图标可能是从 exe 抠出来的模糊图，换成内置的那份。</summary>
-    public void RefreshShortcutIcon() =>
-        _shortcuts.RefreshIconIfNeeded(AppPaths.ExecutablePath, _icons.ShortcutIcon());
-
     /// <summary>只删除指向本程序的快捷方式，返回是否真的删掉了。</summary>
     public bool RemoveDesktopShortcut()
     {

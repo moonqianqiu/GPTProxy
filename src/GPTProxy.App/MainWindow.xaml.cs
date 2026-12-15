@@ -229,12 +229,6 @@ public partial class MainWindow : Window
             StatusSnapshot status = await Task.Run(_service.Detect);
             _lastStatus = status;
 
-            // 老版本建过的快捷方式图标可能是模糊的，指向本程序时顺手换成内置的那份
-            if (status.HasShortcut)
-            {
-                await Task.Run(_service.RefreshShortcutIcon);
-            }
-
             ApplyStatus(status);
             SetBusy(false, null);
             RefitHeight();
@@ -598,7 +592,7 @@ public partial class MainWindow : Window
                 }
 
                 _service.CreateDesktopShortcut();
-                return "已创建桌面快捷方式「ChatGPT（代理）」，点击它即可带代理启动。";
+                return "已创建桌面快捷方式「PChatGPT」，点击它即可带代理启动。";
             }
             catch (Exception ex)
             {
@@ -625,7 +619,7 @@ public partial class MainWindow : Window
                     "只在点「启动 ChatGPT」到 ChatGPT 进程创建完成这一两秒内写入：应用商店版写用户环境变量，" +
                     "独立安装版直接注入 ChatGPT 子进程。进程一建好就按快照还原，之后打开的 git、npm、pip 读不到这些变量。"),
                 new DialogSection("桌面快捷方式",
-                    "「ChatGPT（代理）」只在本工具里创建和移除，不碰系统里其它 ChatGPT 快捷方式。" +
+                    "「PChatGPT」只在本工具里创建和移除，不碰系统里其它 ChatGPT 快捷方式。" +
                     "图标用 ChatGPT 的官方标识，点它等于打开本程序并自动启动 ChatGPT。"),
                 new DialogSection("清理残留",
                     "只做两件事：把仍然残留的环境变量按快照还原，删除本工具创建的快捷方式。" +
