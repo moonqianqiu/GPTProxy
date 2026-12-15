@@ -106,6 +106,9 @@ public partial class MainWindow : Window
 
     private int _refitPass;
 
+    /// <summary>上一次由代码设定的高度；用户手动拖过窗口后就不再自动收窄。</summary>
+    private double _autoHeight = double.NaN;
+
     /// <summary>按内容高度调整窗口，避免底部留白或出现滚动条。</summary>
     private void RefitHeight()
     {
@@ -140,6 +143,12 @@ public partial class MainWindow : Window
             double target = 48 + extent + 2;
             double max = SystemParameters.WorkArea.Height * 0.92;
 
+            // 用户自己拖过窗口大小后就不再自动改高度：内容多了会出现滚动条，但窗口不会跳。
+            if (!double.IsNaN(_autoHeight) && Math.Abs(Height - _autoHeight) > 1)
+            {
+                return;
+            }
+
             if (overflow > 0.5 && Height + overflow < max)
             {
                 target = Math.Max(target, Height + overflow);
@@ -150,6 +159,7 @@ public partial class MainWindow : Window
             if (Math.Abs(Height - target) > 0.5)
             {
                 Height = target;
+                _autoHeight = target;
 
                 // 高度变化会影响换行与滚动条，再收敛一轮
                 if (_refitPass++ < 3)
