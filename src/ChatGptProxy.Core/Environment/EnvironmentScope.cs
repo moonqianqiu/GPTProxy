@@ -166,6 +166,9 @@ public sealed class EnvironmentScope
 
     public string? CurrentProxyUrl => _store.Get("HTTPS_PROXY") ?? _store.Get("HTTP_PROXY");
 
+    /// <summary>用户当前的 NO_PROXY 原值（未合并），用于给独立版子进程注入时保留用户已有规则。</summary>
+    public string? CurrentNoProxy => _store.Get(NoProxyVariable);
+
     private static bool Equals(string? left, string? right) =>
         string.Equals(left?.Trim(), right?.Trim(), StringComparison.OrdinalIgnoreCase);
 }

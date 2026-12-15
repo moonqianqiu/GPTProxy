@@ -76,6 +76,25 @@ internal sealed class FakeShortcutService : IShortcutService
     public void DeleteDesktopShortcutIfOurs() => DeleteCalls++;
 }
 
+internal sealed class FakeProcessLauncher : IProcessLauncher
+{
+    public int Calls { get; private set; }
+
+    public string? ExecutablePath { get; private set; }
+
+    public string? Arguments { get; private set; }
+
+    public IReadOnlyDictionary<string, string>? Environment { get; private set; }
+
+    public void Start(string executablePath, string arguments, IReadOnlyDictionary<string, string>? environment)
+    {
+        Calls++;
+        ExecutablePath = executablePath;
+        Arguments = arguments;
+        Environment = environment;
+    }
+}
+
 internal sealed class FakeProbe : IProxyProbe
 {
     public bool PortOpen { get; set; } = true;
@@ -95,6 +114,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
     private readonly FakeEnvironmentStore _environment = new();
     private readonly FakeShortcutService _shortcuts = new();
     private readonly FakeProbe _probe = new();
+    private readonly FakeProcessLauncher _launcher = new();
     private readonly AppSettings _settings = new() { ProxyHost = "127.0.0.1", ProxyPort = 7897 };
     private readonly ProxyManagerService _service;
 
@@ -104,7 +124,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
         // 测试里不等那 800ms 的启动后延迟
         _service = new ProxyManagerService(
             _settings, _locator, _activator, _processes, _environment, _shortcuts, _probe, _snapshotPath,
-            postLaunchRestoreDelayMs: 0);
+            postLaunchRestoreDelayMs: 0, launcher: _launcher);
     }
 
     public void Dispose()
@@ -150,6 +170,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
         Assert.Equal("--proxy-server=http://127.0.0.1:7897", _activator.LastArguments);
         Assert.Equal(1, _shortcuts.EnsureCalls);
         Assert.Equal(1, _processes.BringToFrontCalls);
+        Assert.Equal(0, _launcher.Calls);
         Assert.True(File.Exists(_snapshotPath));
     }
 
@@ -208,6 +229,47 @@ public sealed class ProxyManagerServiceTests : IDisposable
         _service.Launch(false, false);
 
         Assert.Equal("http://corp:8080", _environment.Values["HTTPS_PROXY"]);
+    }
+
+    [Fact]
+    public void Launch_Unpackaged_InjectsEnvironmentWithoutWritingRegistry()
+    {
+        _locator.App = new InstalledApp
+        {
+            DisplayName = "ChatGPT",
+            FamilyName = null,
+            Version = null,
+            InstallPath = @"C:\Fake\ChatGPT",
+            ExecutablePath = @"C:\Fake\ChatGPT\ChatGPT.exe"
+        };
+        _environment.Values["NO_PROXY"] = "corp.local";
+
+        LaunchResult result = _service.Launch(false, false);
+
+        Assert.Equal(LaunchResultKind.Launched, result.Kind);
+        // 注册表一个值都没动
+        Assert.Single(_environment.Values);
+        Assert.Equal("corp.local", _environment.Values["NO_PROXY"]);
+        Assert.False(File.Exists(_snapshotPath));
+
+        // 代理变量只注入到子进程
+        Assert.Equal(1, _launcher.Calls);
+        Assert.NotNull(_launcher.Environment);
+        Assert.Equal("http://127.0.0.1:7897", _launcher.Environment!["HTTPS_PROXY"]);
+        Assert.Equal("http://127.0.0.1:7897", _launcher.Environment!["HTTP_PROXY"]);
+        Assert.Equal("http://127.0.0.1:7897", _launcher.Environment!["ALL_PROXY"]);
+        Assert.StartsWith("corp.local", _launcher.Environment!["NO_PROXY"]);
+        Assert.Equal("--proxy-server=http://127.0.0.1:7897", _launcher.Arguments);
+        Assert.Equal(0, _activator.Calls);
+    }
+
+    [Fact]
+    public void Launch_Packaged_DoesNotInjectChildEnvironment()
+    {
+        _service.Launch(false, false);
+
+        Assert.Equal(0, _launcher.Calls);
+        Assert.Equal(1, _activator.Calls);
     }
 
     [Fact]

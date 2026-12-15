@@ -16,7 +16,10 @@ public sealed class AppSettings
 
     public int ProxyPort { get; set; } = 7897;
 
-    /// <summary>写入用户级 HTTP_PROXY 等环境变量。ChatGPT 内部的 Rust/Node 组件依赖它们。</summary>
+    /// <summary>
+    /// 让 ChatGPT 内部的 Rust/Node 组件也拿到代理。MSIX 版写用户级环境变量（临时写入、启动后还原），
+    /// 独立版只把变量注入 ChatGPT 子进程，不碰注册表。
+    /// </summary>
     public bool SetUserEnvironmentVariables { get; set; } = true;
 
     /// <summary>在桌面创建「ChatGPT（本地代理）」快捷方式，指向本程序 --launch。</summary>
