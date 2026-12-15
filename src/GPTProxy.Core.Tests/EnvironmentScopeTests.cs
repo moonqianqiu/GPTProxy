@@ -9,9 +9,22 @@ internal sealed class FakeEnvironmentStore : IEnvironmentStore
 
     public int BroadcastCount { get; private set; }
 
+    /// <summary>模拟注册表写入中途失败：大于 0 时，写够这么多条后开始抛异常。</summary>
+    public int ThrowAfterSets { get; set; }
+
+    private int _setCount;
+
     public string? Get(string name) => Values.TryGetValue(name, out string? value) ? value : null;
 
-    public void Set(string name, string value) => Values[name] = value;
+    public void Set(string name, string value)
+    {
+        if (ThrowAfterSets > 0 && ++_setCount > ThrowAfterSets)
+        {
+            throw new UnauthorizedAccessException("模拟注册表写入失败");
+        }
+
+        Values[name] = value;
+    }
 
     public void Delete(string name) => Values.Remove(name);
 
@@ -89,6 +102,24 @@ public sealed class EnvironmentScopeTests
     }
 
     [Fact]
+    public void Restore_OldSnapshotWithoutAppliedNoProxy_StillCleansMergedValue()
+    {
+        var store = new FakeEnvironmentStore();
+        store.Values["NO_PROXY"] = "corp.local";
+        var scope = new EnvironmentScope(store);
+
+        EnvironmentSnapshot snapshot = scope.Capture(Endpoint);
+        scope.Apply(Endpoint, snapshot.AppliedNoProxy);
+
+        // 模拟旧版快照：没记 AppliedNoProxy
+        snapshot.AppliedNoProxy = null;
+        RestoreReport report = scope.Restore(snapshot);
+
+        Assert.True(report.Changed);
+        Assert.Equal("corp.local", store.Values["NO_PROXY"]);
+    }
+
+    [Fact]
     public void Restore_KeepsValueChangedByUser()
     {
         var store = new FakeEnvironmentStore();
@@ -102,6 +133,22 @@ public sealed class EnvironmentScopeTests
 
         Assert.Equal("http://user:9999", store.Values["HTTPS_PROXY"]);
         Assert.Contains(report.Actions, action => action.Contains("已被其它程序修改", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void NoProxyLooksOurs_DetectsMergedAndUserValues()
+    {
+        var store = new FakeEnvironmentStore();
+        var scope = new EnvironmentScope(store);
+
+        Assert.False(scope.NoProxyLooksOurs());
+
+        store.Values["NO_PROXY"] = "corp.local";
+        Assert.False(scope.NoProxyLooksOurs());
+
+        // 我们写入（合并）后的值应当被认出来
+        store.Values["NO_PROXY"] = EnvironmentScope.MergeNoProxy("corp.local");
+        Assert.True(scope.NoProxyLooksOurs());
     }
 
     [Fact]

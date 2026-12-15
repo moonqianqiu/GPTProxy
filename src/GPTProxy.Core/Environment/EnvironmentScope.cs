@@ -90,9 +90,21 @@ public sealed class EnvironmentScope
 
         foreach (string name in AllVariableNames)
         {
-            string ours = name == NoProxyVariable
-                ? snapshot.AppliedNoProxy ?? DefaultNoProxy
-                : snapshot.ProxyUrl;
+            string ours;
+            if (name == NoProxyVariable)
+            {
+                // 旧版快照里可能没有 AppliedNoProxy，用当时记下的原值重新合并一次，
+                // 否则合并后的 NO_PROXY 会被当成“被别的程序改过”而留在注册表里。
+                ours = snapshot.AppliedNoProxy
+                       ?? MergeNoProxy(snapshot.Values.TryGetValue(NoProxyVariable, out string? captured)
+                           ? captured
+                           : null);
+            }
+            else
+            {
+                ours = snapshot.ProxyUrl;
+            }
+
             string? current = _store.Get(name);
             bool hasOriginal = snapshot.Values.TryGetValue(name, out string? original);
 
@@ -171,6 +183,27 @@ public sealed class EnvironmentScope
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// 当前 NO_PROXY 是否已包含本工具写入的全部默认条目（说明是我们写的，或我们追加过）。
+    /// 用于「清理残留」的可用性判断：只删代理变量不够，合并进去的 NO_PROXY 也得能清掉。
+    /// </summary>
+    public bool NoProxyLooksOurs()
+    {
+        string? current = _store.Get(NoProxyVariable);
+        if (string.IsNullOrWhiteSpace(current))
+        {
+            return false;
+        }
+
+        HashSet<string> items = current
+            .Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        return DefaultNoProxy
+            .Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .All(items.Contains);
     }
 
     public bool Matches(ProxyEndpoint endpoint)

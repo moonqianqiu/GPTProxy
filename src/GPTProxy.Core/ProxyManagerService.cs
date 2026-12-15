@@ -22,7 +22,8 @@ public sealed record StatusSnapshot(
     bool AppRunning,
     bool AppRunningWithProxy,
     bool HasEnvResidue,
-    bool HasShortcut)
+    bool HasShortcut,
+    string? RunningProxyUrl = null)
 {
     /// <summary>有没有可以交给「清理残留」处理的东西。</summary>
     public bool HasResidue => HasEnvResidue || HasShortcut;
@@ -49,6 +50,10 @@ public sealed class ProxyManagerService
 
     /// <summary>启动后等这么久再还原环境变量，给激活器/进程创建留出读取环境的时间。</summary>
     private readonly int _postLaunchRestoreDelayMs;
+
+    private const string LaunchLockName = "GPTProxy.Launch";
+
+    private const int LaunchLockTimeoutMs = 60_000;
 
     public ProxyManagerService(
         AppSettings settings,
@@ -92,17 +97,24 @@ public sealed class ProxyManagerService
 
     public StatusSnapshot Detect()
     {
+        // 端点只读一次：界面线程可能正在改 host/port，避免读到「新 host + 旧 port」的组合。
+        ProxyEndpoint endpoint = _settings.Endpoint;
+
         InstalledApp? app = _locator.Find();
-        bool portOpen = _probe.IsPortOpen(_settings.Endpoint, 800);
-        bool envMatches = _scope.Matches(_settings.Endpoint);
+        bool portOpen = _probe.IsPortOpen(endpoint, 800);
+        bool envMatches = _scope.Matches(endpoint);
         string? envProxyUrl = _scope.CurrentProxyUrl;
         bool running = _processes.IsAnyRunning();
-        bool runningWithProxy = running && _processes.IsAnyRunningWithProxy();
+        IReadOnlyList<string> runningProxyUrls = running
+            ? _processes.GetRunningProxyUrls()
+            : Array.Empty<string>();
+        bool runningWithProxy = runningProxyUrls.Any(url => SameProxy(url, endpoint.Url));
 
         return new StatusSnapshot(
             app, portOpen, envMatches, envProxyUrl, running, runningWithProxy,
-            HasEnvResidue: _scope.HasAnyProxyVariable(_settings.Endpoint),
-            HasShortcut: _shortcuts.OwnsDesktopShortcut);
+            HasEnvResidue: _scope.HasAnyProxyVariable(endpoint) || _scope.NoProxyLooksOurs(),
+            HasShortcut: _shortcuts.OwnsDesktopShortcut,
+            RunningProxyUrl: runningProxyUrls.Count > 0 ? runningProxyUrls[0] : null);
     }
 
     public bool OwnsDesktopShortcut => _shortcuts.OwnsDesktopShortcut;
@@ -134,37 +146,65 @@ public sealed class ProxyManagerService
     {
         ProxyEndpoint endpoint = _settings.Endpoint;
 
-        if (!_probe.IsPortOpen(endpoint, 900))
-        {
-            return new LaunchResult(LaunchResultKind.Failed,
-                $"代理端口 {endpoint.Display} 未监听，请先启动代理客户端。");
-        }
-
-        InstalledApp? app = _locator.Find();
-        if (app is null || string.IsNullOrEmpty(app.ExecutablePath))
-        {
-            return new LaunchResult(LaunchResultKind.Failed, "未找到 ChatGPT 桌面版，请确认已安装。");
-        }
-
-        EnvironmentSnapshot? applied = null;
+        // 串行化「写环境变量 → 启动 → 还原」，避免两个实例互相把对方写入的值当成用户原值。
+        using IDisposable? gate = CrossProcessLock.Acquire(LaunchLockName, LaunchLockTimeoutMs);
 
         try
         {
-            return LaunchCore(app, endpoint, restartUnproxied, out applied);
-        }
-        finally
-        {
-            // ChatGPT 的进程树在创建时已经继承了代理设置，注册表里不必长期保留；
-            // 还原掉才不会把之后启动的 git / npm / pip 等命令行程序一起带进代理。
-            if (applied is not null && _settings.RestoreEnvironmentAfterLaunch)
+            if (!_probe.IsPortOpen(endpoint, 900))
             {
-                RestoreReport report = _scope.Restore(applied);
-                AppLog.Write(
-                    report.Changed
-                        ? "ChatGPT 已启动，已按原始值还原用户环境变量（本次仅在启动时临时生效）"
-                        : "ChatGPT 已启动，环境变量未残留",
-                    LogLevel.Detail);
+                return new LaunchResult(LaunchResultKind.Failed,
+                    $"代理端口 {endpoint.Display} 未监听，请先启动代理客户端。");
             }
+
+            InstalledApp? app = _locator.Find();
+            if (app is null || string.IsNullOrEmpty(app.ExecutablePath))
+            {
+                return new LaunchResult(LaunchResultKind.Failed, "未找到 ChatGPT 桌面版，请确认已安装。");
+            }
+
+            EnvironmentSnapshot? applied = null;
+
+            try
+            {
+                return LaunchCore(app, endpoint, restartUnproxied, out applied);
+            }
+            finally
+            {
+                RestoreAppliedEnvironment(applied);
+            }
+        }
+        catch (Exception ex)
+        {
+            // 激活器失败、注册表不可写等异常不能冒到界面上变成“未处理异常”
+            AppLog.Write("启动 ChatGPT 失败：" + ex, LogLevel.Error);
+            return new LaunchResult(LaunchResultKind.Failed, "启动 ChatGPT 失败：" + ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// ChatGPT 的进程树在创建时已经继承了代理设置，注册表里不必长期保留；
+    /// 还原掉才不会把之后启动的 git / npm / pip 等命令行程序一起带进代理。
+    /// </summary>
+    private void RestoreAppliedEnvironment(EnvironmentSnapshot? applied)
+    {
+        if (applied is null || !_settings.RestoreEnvironmentAfterLaunch)
+        {
+            return;
+        }
+
+        try
+        {
+            RestoreReport report = _scope.Restore(applied);
+            AppLog.Write(
+                report.Changed
+                    ? "ChatGPT 已启动，已按原始值还原用户环境变量（本次仅在启动时临时生效）"
+                    : "ChatGPT 已启动，环境变量未残留",
+                LogLevel.Detail);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("还原环境变量失败，可在主界面点击「清理残留」：" + ex.Message, LogLevel.Error);
         }
     }
 
@@ -178,21 +218,27 @@ public sealed class ProxyManagerService
 
         if (_processes.IsAnyRunning())
         {
-            if (_processes.IsAnyRunningWithProxy())
+            IReadOnlyList<string> runningProxyUrls = _processes.GetRunningProxyUrls();
+            if (runningProxyUrls.Any(url => SameProxy(url, endpoint.Url)))
             {
                 _processes.ActivateExisting(app, endpoint.Url);
                 AppLog.Write("ChatGPT 已在运行（已走代理），已切换到前台", LogLevel.Info);
                 return new LaunchResult(LaunchResultKind.AlreadyRunning, "ChatGPT 已在运行，已切换到前台。");
             }
 
+            // 命令行里带着别的代理地址（比如用户刚改过端口）也算“需要重启”，
+            // 否则界面会显示已就绪，而实际流量还发往旧端口。
+            string reason = runningProxyUrls.Count > 0
+                ? $"ChatGPT 正在运行，但代理是 {runningProxyUrls[0]}，与当前设置 {endpoint.Url} 不一致"
+                : "ChatGPT 正在运行但未走代理";
+
             if (!restartUnproxied)
             {
-                return new LaunchResult(LaunchResultKind.NeedsRestart,
-                    "ChatGPT 正在运行但未走代理，需要关闭后重新启动。");
+                return new LaunchResult(LaunchResultKind.NeedsRestart, reason + "，需要关闭后重新启动。");
             }
 
-            AppLog.Write("检测到未走代理的实例，正在关闭…", LogLevel.Warn);
-            _processes.CloseAll(6000);
+            AppLog.Write("检测到" + reason + "，正在关闭…", LogLevel.Warn);
+            _processes.CloseAll(6000, app.InstallPath);
         }
 
         bool packaged = app.IsPackaged && !string.IsNullOrEmpty(app.Aumid);
@@ -226,8 +272,9 @@ public sealed class ProxyManagerService
                     "无法在程序目录写入环境变量快照。请把 GPTProxy.exe 放到有写入权限的文件夹后重试。");
             }
 
-            _scope.Apply(endpoint, snapshot.AppliedNoProxy);
+            // 先登记再写：Apply 中途抛异常时 finally 仍能按快照把已写入的变量还原
             applied = snapshot;
+            _scope.Apply(endpoint, snapshot.AppliedNoProxy);
             AppLog.Write($"已临时写入用户环境变量 = {endpoint.Url}", LogLevel.Success);
         }
         else if (!_settings.SetUserEnvironmentVariables)
@@ -243,7 +290,15 @@ public sealed class ProxyManagerService
 
         if (packaged)
         {
-            _activator.Activate(app.Aumid!, "--proxy-server=" + endpoint.Url);
+            try
+            {
+                _activator.Activate(app.Aumid!, "--proxy-server=" + endpoint.Url);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write("激活 ChatGPT 失败：" + ex.Message, LogLevel.Error);
+                return new LaunchResult(LaunchResultKind.Failed, "启动 ChatGPT 失败：" + ex.Message);
+            }
         }
         else
         {
@@ -263,7 +318,15 @@ public sealed class ProxyManagerService
                 }
             }
 
-            _launcher.Start(app.ExecutablePath!, "--proxy-server=" + endpoint.Url, childEnvironment);
+            try
+            {
+                _launcher.Start(app.ExecutablePath!, "--proxy-server=" + endpoint.Url, childEnvironment);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write("启动 ChatGPT 失败：" + ex.Message, LogLevel.Error);
+                return new LaunchResult(LaunchResultKind.Failed, "启动 ChatGPT 失败：" + ex.Message);
+            }
         }
 
         // 先等进程真正创建完（激活器读环境就发生在这个瞬间），再交给 finally 还原。
@@ -277,14 +340,21 @@ public sealed class ProxyManagerService
         return new LaunchResult(LaunchResultKind.Launched, "ChatGPT 已启动。");
     }
 
+    private static bool SameProxy(string? left, string? right) =>
+        string.Equals(left?.Trim(), right?.Trim(), StringComparison.OrdinalIgnoreCase);
+
     public RestoreResult Restore(bool closeApp)
     {
         var messages = new List<string>();
+        ProxyEndpoint endpoint = _settings.Endpoint;
+
+        // 与启动流程互斥，避免清理时正好有实例正在写快照；等不到锁也照常清理。
+        using IDisposable? gate = CrossProcessLock.Acquire(LaunchLockName, 5_000);
 
         EnvironmentSnapshot? snapshot = SnapshotStore.Load(_snapshotPath);
         RestoreReport report = snapshot is not null
             ? _scope.Restore(snapshot)
-            : _scope.RestoreByValue(_settings.Endpoint);
+            : _scope.RestoreByValue(endpoint);
 
         SnapshotStore.Delete(_snapshotPath);
         messages.AddRange(report.Actions);
@@ -299,7 +369,7 @@ public sealed class ProxyManagerService
         if (closeApp && _processes.IsAnyRunning())
         {
             AppLog.Write("正在关闭 ChatGPT…", LogLevel.Detail);
-            _processes.CloseAll(4000);
+            _processes.CloseAll(4000, _locator.Find()?.InstallPath);
             messages.Add("已关闭 ChatGPT");
         }
 

@@ -16,6 +16,9 @@ public partial class App : Application
 
     public static bool IsUiSmoke { get; private set; }
 
+    /// <summary>一直持有到进程退出，靠系统在进程结束时释放；不能提前 Dispose。</summary>
+    private Mutex? _instanceLock;
+
     public App()
     {
         DispatcherUnhandledException += OnDispatcherUnhandledException;
@@ -25,11 +28,25 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
-        Settings = AppSettings.Load();
-        Service = ProxyManagerService.Create(Settings);
-
         CommandLineOptions options = CommandLineOptions.Parse(e.Args);
         IsUiSmoke = options.UiSmoke;
+
+        // 同一时刻只留一个主界面；--launch 走 service 里的启动锁，不占用这个互斥体，
+        // 这样界面开着时双击桌面快捷方式仍然能拉起 ChatGPT。
+        if (IsInteractiveMode(options) && !TryHoldInstanceLock())
+        {
+            AppLog.Write("已有一个 GPTProxy 在运行，本次启动直接退出", LogLevel.Warn);
+            MessageBox.Show(
+                "GPTProxy 已经在运行，请在任务栏切换到已打开的窗口。",
+                "GPTProxy",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            Shutdown(0);
+            return;
+        }
+
+        Settings = AppSettings.Load();
+        Service = ProxyManagerService.Create(Settings);
 
         if (options.Test)
         {
@@ -74,6 +91,40 @@ public partial class App : Application
 
         MainWindow = window;
         window.Show();
+    }
+
+    private static bool IsInteractiveMode(CommandLineOptions options) =>
+        !options.Launch && !options.Test && !options.UiSmoke && options.ShotPath is null;
+
+    private bool TryHoldInstanceLock()
+    {
+        try
+        {
+            var mutex = new Mutex(initiallyOwned: false, "GPTProxy.App.Instance");
+            bool acquired;
+            try
+            {
+                acquired = mutex.WaitOne(TimeSpan.Zero);
+            }
+            catch (AbandonedMutexException)
+            {
+                acquired = true;
+            }
+
+            if (!acquired)
+            {
+                mutex.Dispose();
+                return false;
+            }
+
+            _instanceLock = mutex;
+            return true;
+        }
+        catch
+        {
+            // 互斥体不可用时不能阻止程序启动
+            return true;
+        }
     }
 
     /// <summary>调试用：把界面渲染成 PNG，便于在没有交互的环境里检查排版。</summary>

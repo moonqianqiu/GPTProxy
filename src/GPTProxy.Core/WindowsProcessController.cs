@@ -9,10 +9,11 @@ public interface IProcessController
 {
     bool IsAnyRunning();
 
-    /// <summary>通过 WMI 读取命令行，判断已运行实例是否带 --proxy-server。</summary>
-    bool IsAnyRunningWithProxy();
+    /// <summary>读取已运行 ChatGPT 进程命令行里的 --proxy-server 地址（每个进程一条）。</summary>
+    IReadOnlyList<string> GetRunningProxyUrls();
 
-    void CloseAll(int waitMs);
+    /// <summary>关闭 ChatGPT；只结束 installPath 内的辅助进程（如 codex），不动用户自己的同名程序。</summary>
+    void CloseAll(int waitMs, string? installPath = null);
 
     void ActivateExisting(InstalledApp app, string proxyUrl);
 
@@ -23,6 +24,7 @@ public interface IProcessController
 public sealed class WindowsProcessController : IProcessController
 {
     private const string ProcessName = "ChatGPT";
+    private const string ProxyFlag = "--proxy-server";
 
     private readonly IAppActivator _activator;
 
@@ -31,21 +33,37 @@ public sealed class WindowsProcessController : IProcessController
         _activator = activator;
     }
 
-    public bool IsAnyRunning() => Process.GetProcessesByName(ProcessName).Length > 0;
-
-    public bool IsAnyRunningWithProxy()
+    public bool IsAnyRunning()
     {
+        Process[] processes = Process.GetProcessesByName(ProcessName);
+        try
+        {
+            return processes.Length > 0;
+        }
+        finally
+        {
+            DisposeAll(processes);
+        }
+    }
+
+    public IReadOnlyList<string> GetRunningProxyUrls()
+    {
+        var urls = new List<string>();
         try
         {
             using var searcher = new ManagementObjectSearcher(
-                "SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name = 'ChatGPT.exe'");
+                "SELECT CommandLine FROM Win32_Process WHERE Name = 'ChatGPT.exe'");
+            using ManagementObjectCollection results = searcher.Get();
 
-            foreach (ManagementBaseObject item in searcher.Get())
+            foreach (ManagementBaseObject item in results)
             {
-                if (item["CommandLine"] is string commandLine &&
-                    commandLine.Contains("--proxy-server", StringComparison.OrdinalIgnoreCase))
+                using (item)
                 {
-                    return true;
+                    if (ExtractProxyUrl(item["CommandLine"] as string) is { } url &&
+                        !urls.Contains(url, StringComparer.OrdinalIgnoreCase))
+                    {
+                        urls.Add(url);
+                    }
                 }
             }
         }
@@ -54,10 +72,54 @@ public sealed class WindowsProcessController : IProcessController
             // WMI 被策略禁用时按“未带代理”处理，交给重启路径兜底
         }
 
-        return false;
+        return urls;
     }
 
-    public void CloseAll(int waitMs)
+    /// <summary>从命令行提取 --proxy-server 的值，兼容 `--proxy-server=url` 与 `--proxy-server url`。</summary>
+    public static string? ExtractProxyUrl(string? commandLine)
+    {
+        if (string.IsNullOrWhiteSpace(commandLine))
+        {
+            return null;
+        }
+
+        int index = commandLine.IndexOf(ProxyFlag, StringComparison.OrdinalIgnoreCase);
+        if (index < 0)
+        {
+            return null;
+        }
+
+        int cursor = index + ProxyFlag.Length;
+        while (cursor < commandLine.Length && char.IsWhiteSpace(commandLine[cursor]))
+        {
+            cursor++;
+        }
+
+        if (cursor < commandLine.Length && commandLine[cursor] == '=')
+        {
+            cursor++;
+            while (cursor < commandLine.Length && char.IsWhiteSpace(commandLine[cursor]))
+            {
+                cursor++;
+            }
+        }
+
+        if (cursor < commandLine.Length && commandLine[cursor] == '"' && ++cursor >= commandLine.Length)
+        {
+            return null;
+        }
+
+        int start = cursor;
+        while (cursor < commandLine.Length && !char.IsWhiteSpace(commandLine[cursor]) && commandLine[cursor] != '"')
+        {
+            cursor++;
+        }
+
+        string value = commandLine[start..cursor].Trim();
+        return value.Length == 0 ? null : value;
+    }
+
+    public void CloseAll(int waitMs, string? installPath = null)
     {
         foreach (Process process in Process.GetProcessesByName(ProcessName))
         {
@@ -68,6 +130,10 @@ public sealed class WindowsProcessController : IProcessController
             catch
             {
                 // 忽略单个进程失败
+            }
+            finally
+            {
+                process.Dispose();
             }
         }
 
@@ -87,17 +153,33 @@ public sealed class WindowsProcessController : IProcessController
             {
                 // 权限不足时忽略
             }
+            finally
+            {
+                process.Dispose();
+            }
         }
 
-        foreach (Process process in Process.GetProcessesByName("codex"))
+        // 只清理 ChatGPT 安装目录内的辅助进程，避免误杀用户自己的同名程序（例如 codex CLI）。
+        if (!string.IsNullOrEmpty(installPath))
         {
-            try
+            foreach (Process process in Process.GetProcessesByName("codex"))
             {
-                process.Kill();
-            }
-            catch
-            {
-                // 忽略
+                try
+                {
+                    string? path = process.MainModule?.FileName;
+                    if (path is not null && path.StartsWith(installPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        process.Kill();
+                    }
+                }
+                catch
+                {
+                    // 读不到路径就不动它
+                }
+                finally
+                {
+                    process.Dispose();
+                }
             }
         }
 
@@ -148,35 +230,51 @@ public sealed class WindowsProcessController : IProcessController
         IntPtr best = IntPtr.Zero;
         int bestArea = 0;
 
-        foreach (Process process in Process.GetProcessesByName(ProcessName))
+        Process[] processes = Process.GetProcessesByName(ProcessName);
+        try
         {
-            try
+            foreach (Process process in processes)
             {
-                IntPtr handle = process.MainWindowHandle;
-                if (handle == IntPtr.Zero || !NativeMethods.IsWindowVisible(handle))
+                try
                 {
-                    continue;
-                }
+                    IntPtr handle = process.MainWindowHandle;
+                    if (handle == IntPtr.Zero || !NativeMethods.IsWindowVisible(handle))
+                    {
+                        continue;
+                    }
 
-                if (!NativeMethods.GetWindowRect(handle, out NativeMethods.Rect rect))
-                {
-                    continue;
-                }
+                    if (!NativeMethods.GetWindowRect(handle, out NativeMethods.Rect rect))
+                    {
+                        continue;
+                    }
 
-                int area = (rect.Right - rect.Left) * (rect.Bottom - rect.Top);
-                if (area > bestArea)
+                    int area = (rect.Right - rect.Left) * (rect.Bottom - rect.Top);
+                    if (area > bestArea)
+                    {
+                        bestArea = area;
+                        best = handle;
+                    }
+                }
+                catch
                 {
-                    bestArea = area;
-                    best = handle;
+                    // 进程可能已退出
                 }
             }
-            catch
-            {
-                // 进程可能已退出
-            }
+        }
+        finally
+        {
+            DisposeAll(processes);
         }
 
         return best;
+    }
+
+    private static void DisposeAll(IEnumerable<Process> processes)
+    {
+        foreach (Process process in processes)
+        {
+            process.Dispose();
+        }
     }
 
     private static class NativeMethods

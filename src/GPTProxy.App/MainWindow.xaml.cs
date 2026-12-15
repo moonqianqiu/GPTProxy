@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -179,7 +180,7 @@ public partial class MainWindow : Window
 
         _loadingSettings = true;
         HostBox.Text = settings.ProxyHost;
-        PortBox.Text = settings.ProxyPort.ToString();
+        PortBox.Text = settings.ProxyPort.ToString(CultureInfo.InvariantCulture);
         _loadingSettings = false;
 
         Version? version = typeof(App).Assembly.GetName().Version;
@@ -200,7 +201,7 @@ public partial class MainWindow : Window
             StatusSnapshot status = await Task.Run(_service.Detect);
             _lastStatus = status;
             ApplyStatus(status);
-            SetBusy(false, "检测完成");
+            SetBusy(false, null);
             RefitHeight();
         }
         catch (Exception ex)
@@ -243,6 +244,11 @@ public partial class MainWindow : Window
             RunRowDot.Fill = SuccessBrush;
             RunValueText.Text = "运行中 · 已走代理";
         }
+        else if (status.RunningProxyUrl is not null)
+        {
+            RunRowDot.Fill = WarningBrush;
+            RunValueText.Text = $"运行中 · 代理为 {status.RunningProxyUrl}";
+        }
         else
         {
             RunRowDot.Fill = WarningBrush;
@@ -268,6 +274,13 @@ public partial class MainWindow : Window
             SetHero(DangerBrush, "\uE783", "代理端口未监听",
                 $"无法连接 {endpoint.Display}，请先启动代理客户端，或修改代理地址后重新检测。");
             HintText.Text = "请先启动代理客户端";
+        }
+        else if (status.AppRunning && !status.AppRunningWithProxy && status.RunningProxyUrl is not null)
+        {
+            SetHero(WarningBrush, "\uE7BA", "代理地址与设置不一致",
+                $"ChatGPT 当前使用 {status.RunningProxyUrl} 运行，而设置里是 {endpoint.Url}。" +
+                "点击「启动 ChatGPT」会关闭它并按新地址重启。");
+            HintText.Text = "推荐操作：重启 ChatGPT";
         }
         else if (status.AppRunningWithProxy || status.EnvMatches)
         {
@@ -296,7 +309,7 @@ public partial class MainWindow : Window
         dot.Fill = ok ? SuccessBrush : warn ? WarningBrush : NeutralBrush;
     }
 
-    private void SetBusy(bool busy, string status)
+    private void SetBusy(bool busy, string? status)
     {
         _busy = busy;
         BusyBar.IsIndeterminate = busy;
@@ -347,7 +360,7 @@ public partial class MainWindow : Window
         }
 
         HostBox.Text = _service.Settings.ProxyHost;
-        PortBox.Text = _service.Settings.ProxyPort.ToString();
+        PortBox.Text = _service.Settings.ProxyPort.ToString(CultureInfo.InvariantCulture);
         return true;
     }
 
@@ -444,7 +457,8 @@ public partial class MainWindow : Window
         {
             MessageBoxResult answer = MessageBox.Show(
                 this,
-                "当前实例没有通过代理启动，界面可能一直停在启动画面。是否关闭它并重新启动？",
+                "当前实例的代理参数与本工具的设置不一致（或没有代理），界面可能停在启动画面。" +
+                Environment.NewLine + "是否关闭它并按当前设置重新启动？",
                 "ChatGPT 正在运行",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);

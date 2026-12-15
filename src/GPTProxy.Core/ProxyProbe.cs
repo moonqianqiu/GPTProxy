@@ -67,6 +67,10 @@ public sealed class ProxyProbe : IProxyProbe
 
             return new ProbeResult(true, false, latency, "端口可达，但代理返回：" + Truncate(response, 60));
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return new ProbeResult(false, false, (int)stopwatch.ElapsedMilliseconds, "测试已取消");
+        }
         catch (OperationCanceledException)
         {
             return new ProbeResult(false, false, (int)stopwatch.ElapsedMilliseconds, "连接超时");

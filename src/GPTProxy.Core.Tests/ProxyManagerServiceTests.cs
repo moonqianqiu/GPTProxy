@@ -21,6 +21,8 @@ internal sealed class FakeAppLocator : IAppLocator
 
 internal sealed class FakeActivator : IAppActivator
 {
+    public bool ThrowOnActivate { get; set; }
+
     public int Calls { get; private set; }
 
     public string? LastAumid { get; private set; }
@@ -32,6 +34,10 @@ internal sealed class FakeActivator : IAppActivator
         Calls++;
         LastAumid = aumid;
         LastArguments = arguments;
+        if (ThrowOnActivate)
+        {
+            throw new InvalidOperationException("激活器不可用");
+        }
     }
 }
 
@@ -39,9 +45,12 @@ internal sealed class FakeProcessController : IProcessController
 {
     public bool Running { get; set; }
 
-    public bool RunningWithProxy { get; set; }
+    /// <summary>已运行实例命令行里的 --proxy-server 值。</summary>
+    public string? RunningProxyUrl { get; set; }
 
     public int CloseCalls { get; private set; }
+
+    public string? LastCloseInstallPath { get; private set; }
 
     public int ActivateExistingCalls { get; private set; }
 
@@ -49,13 +58,15 @@ internal sealed class FakeProcessController : IProcessController
 
     public bool IsAnyRunning() => Running;
 
-    public bool IsAnyRunningWithProxy() => RunningWithProxy;
+    public IReadOnlyList<string> GetRunningProxyUrls() =>
+        RunningProxyUrl is null ? Array.Empty<string>() : new[] { RunningProxyUrl };
 
-    public void CloseAll(int waitMs)
+    public void CloseAll(int waitMs, string? installPath = null)
     {
         CloseCalls++;
+        LastCloseInstallPath = installPath;
         Running = false;
-        RunningWithProxy = false;
+        RunningProxyUrl = null;
     }
 
     public void ActivateExisting(InstalledApp app, string proxyUrl) => ActivateExistingCalls++;
@@ -313,7 +324,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
     public void Launch_RunningWithoutProxy_NeedsRestart()
     {
         _processes.Running = true;
-        _processes.RunningWithProxy = false;
+        _processes.RunningProxyUrl = null;
 
         LaunchResult result = _service.Launch(restartUnproxied: false);
 
@@ -326,7 +337,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
     public void Launch_RunningWithoutProxy_WithRestart_ClosesThenLaunches()
     {
         _processes.Running = true;
-        _processes.RunningWithProxy = false;
+        _processes.RunningProxyUrl = null;
 
         LaunchResult result = _service.Launch(restartUnproxied: true);
 
@@ -339,7 +350,7 @@ public sealed class ProxyManagerServiceTests : IDisposable
     public void Launch_RunningWithProxy_ActivatesExisting()
     {
         _processes.Running = true;
-        _processes.RunningWithProxy = true;
+        _processes.RunningProxyUrl = "http://127.0.0.1:7897";
 
         LaunchResult result = _service.Launch(restartUnproxied: false);
 
@@ -401,5 +412,96 @@ public sealed class ProxyManagerServiceTests : IDisposable
 
         Assert.False(_environment.Values.ContainsKey("HTTP_PROXY"));
         Assert.Equal("http://other:1", _environment.Values["HTTPS_PROXY"]);
+    }
+
+    [Fact]
+    public void Launch_WhenActivationFails_ReturnsFailedAndRestoresEnvironment()
+    {
+        _activator.ThrowOnActivate = true;
+        _environment.Values["HTTPS_PROXY"] = "http://corp:8080";
+
+        LaunchResult result = _service.Launch(false);
+
+        Assert.Equal(LaunchResultKind.Failed, result.Kind);
+        Assert.Contains("激活器不可用", result.Message, StringComparison.Ordinal);
+        // 抛异常也必须回到原值，不能在注册表里留下代理
+        Assert.Equal("http://corp:8080", _environment.Values["HTTPS_PROXY"]);
+        Assert.False(_environment.Values.ContainsKey("HTTP_PROXY"));
+        Assert.False(_environment.Values.ContainsKey("NO_PROXY"));
+    }
+
+    [Fact]
+    public void Launch_WhenEnvironmentWriteFailsMidway_RestoresWrittenValues()
+    {
+        _environment.ThrowAfterSets = 2;
+
+        LaunchResult result = _service.Launch(false);
+
+        Assert.Equal(LaunchResultKind.Failed, result.Kind);
+        // 已写进去的两条被还原掉，没有残留
+        Assert.False(_environment.Values.ContainsKey("HTTP_PROXY"));
+        Assert.False(_environment.Values.ContainsKey("HTTPS_PROXY"));
+        Assert.Equal(0, _activator.Calls);
+    }
+
+    [Fact]
+    public void Launch_RunningWithDifferentProxy_NeedsRestart()
+    {
+        _processes.Running = true;
+        _processes.RunningProxyUrl = "http://127.0.0.1:1080";
+
+        LaunchResult result = _service.Launch(restartUnproxied: false);
+
+        Assert.Equal(LaunchResultKind.NeedsRestart, result.Kind);
+        Assert.Contains("1080", result.Message, StringComparison.Ordinal);
+        Assert.Equal(0, _activator.Calls);
+    }
+
+    [Fact]
+    public void Launch_Restart_PassesInstallPathToCloseAll()
+    {
+        _processes.Running = true;
+        _processes.RunningProxyUrl = "http://127.0.0.1:1080";
+
+        _service.Launch(restartUnproxied: true);
+
+        Assert.Equal(@"C:\Fake\ChatGPT", _processes.LastCloseInstallPath);
+    }
+
+    [Fact]
+    public void Detect_RunningWithDifferentProxy_IsNotProxied()
+    {
+        _processes.Running = true;
+        _processes.RunningProxyUrl = "http://127.0.0.1:1080";
+
+        StatusSnapshot status = _service.Detect();
+
+        Assert.True(status.AppRunning);
+        Assert.False(status.AppRunningWithProxy);
+        Assert.Equal("http://127.0.0.1:1080", status.RunningProxyUrl);
+    }
+
+    [Fact]
+    public void Detect_NoProxyResidue_CountsAsResidue()
+    {
+        _environment.Values[GPTProxy.Core.Env.EnvironmentScope.NoProxyVariable] =
+            GPTProxy.Core.Env.EnvironmentScope.DefaultNoProxy;
+
+        StatusSnapshot status = _service.Detect();
+
+        Assert.True(status.HasEnvResidue);
+        Assert.True(status.HasResidue);
+    }
+
+    [Fact]
+    public void Detect_AfterAutoRestore_ReportsNoResidue()
+    {
+        _environment.Values["NO_PROXY"] = "corp.local";
+        _service.Launch(false);
+
+        StatusSnapshot status = _service.Detect();
+
+        Assert.False(status.HasEnvResidue);
+        Assert.Equal("corp.local", _environment.Values["NO_PROXY"]);
     }
 }
