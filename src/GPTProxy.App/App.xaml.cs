@@ -36,11 +36,7 @@ public partial class App : Application
         if (IsInteractiveMode(options) && !TryHoldInstanceLock())
         {
             AppLog.Write("已有一个 GPTProxy 在运行，本次启动直接退出", LogLevel.Warn);
-            MessageBox.Show(
-                "GPTProxy 已经在运行，请在任务栏切换到已打开的窗口。",
-                "GPTProxy",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            AppDialog.ShowInfo(null, "GPTProxy", "已经在运行，请从任务栏切换到已打开的窗口。", "确定");
             Shutdown(0);
             return;
         }
@@ -226,11 +222,20 @@ public partial class App : Application
             return;
         }
 
-        MessageBox.Show(
-            "程序遇到未处理的异常：" + Environment.NewLine + e.Exception.Message,
-            "GPTProxy",
-            MessageBoxButton.OK,
-            MessageBoxImage.Error);
+        try
+        {
+            AppDialog.ShowInfo(null, "出错了", "程序遇到未处理的异常：" + e.Exception.Message, "确定");
+        }
+        catch
+        {
+            // 极端情况下自绘对话框也起不来，退回系统提示，至少让用户看到原因
+            MessageBox.Show(
+                "程序遇到未处理的异常：" + Environment.NewLine + e.Exception.Message,
+                "GPTProxy",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+
         e.Handled = true;
     }
 }

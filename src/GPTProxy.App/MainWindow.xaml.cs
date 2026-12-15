@@ -476,15 +476,15 @@ public partial class MainWindow : Window
 
         if (result.Kind == LaunchResultKind.NeedsRestart)
         {
-            MessageBoxResult answer = MessageBox.Show(
+            bool restart = AppDialog.Confirm(
                 this,
-                "当前实例的代理参数与本工具的设置不一致（或没有代理），界面可能停在启动画面。" +
-                Environment.NewLine + "是否关闭它并按当前设置重新启动？",
                 "ChatGPT 正在运行",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
+                "当前实例的代理参数与本工具的设置不一致（或没有代理），界面可能停在启动画面。" +
+                "是否关闭它并按当前设置重新启动？",
+                confirmText: "重启",
+                cancelText: "取消");
 
-            if (answer == MessageBoxResult.Yes)
+            if (restart)
             {
                 SetBusy(true, "正在重启 ChatGPT…");
                 result = await Task.Run(() => _service.Launch(restartUnproxied: true));
@@ -507,14 +507,14 @@ public partial class MainWindow : Window
             return;
         }
 
-        MessageBoxResult confirm = MessageBox.Show(
+        bool confirmed = AppDialog.Confirm(
             this,
-            "将按快照还原本工具写入的环境变量，并删除本工具创建的桌面快捷方式，不会改动 ChatGPT 本体。",
             "清理残留",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
+            "将按快照还原本工具写入的环境变量，并删除本工具创建的桌面快捷方式，不会改动 ChatGPT 本体。",
+            confirmText: "清理",
+            cancelText: "取消");
 
-        if (confirm != MessageBoxResult.Yes)
+        if (!confirmed)
         {
             return;
         }
@@ -522,14 +522,12 @@ public partial class MainWindow : Window
         bool closeApp = false;
         if (_lastStatus?.AppRunning == true)
         {
-            MessageBoxResult ask = MessageBox.Show(
+            closeApp = AppDialog.Confirm(
                 this,
-                "检测到 ChatGPT 正在运行，是否同时关闭？",
                 "关闭 ChatGPT",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
-
-            closeApp = ask == MessageBoxResult.Yes;
+                "检测到 ChatGPT 正在运行，清理前是否一并关闭？",
+                confirmText: "关闭",
+                cancelText: "保留");
         }
 
         SetBusy(true, "正在还原…");
@@ -587,18 +585,24 @@ public partial class MainWindow : Window
 
     private void OnHelpClick(object sender, RoutedEventArgs e)
     {
-        ShowMessage(
-            "环境变量\n" +
-            "启动 ChatGPT 时，本工具会临时把 HTTP_PROXY、HTTPS_PROXY、ALL_PROXY、NO_PROXY 指向你填写的代理" +
-            "（Microsoft Store 安装版写入用户环境变量，独立安装版直接注入 ChatGPT 子进程），" +
-            "让 ChatGPT 内部的 Rust、Node 组件也能联网。ChatGPT 进程创建完成后立即按原始值还原，" +
-            "变量只在启动那一瞬间存在，不会影响之后打开的命令行程序。\n\n" +
-            "桌面快捷方式\n" +
-            "「GPTProxy（本地代理）」只在本工具里创建和移除，不会动系统里其它 ChatGPT 快捷方式。" +
-            "用它启动等价于打开本程序并自动点击「启动 ChatGPT」。\n\n" +
-            "清理残留\n" +
-            "只做两件事：把仍然残留的环境变量按快照还原、删除本工具创建的快捷方式。" +
-            "没有可清理的内容时按钮为灰色。");
+        AppDialog.ShowSections(
+            this,
+            "使用说明",
+            new[]
+            {
+                new DialogSection("为什么要动环境变量",
+                    "ChatGPT 桌面版内部的 Rust、Node 组件只认 HTTP_PROXY、HTTPS_PROXY、ALL_PROXY、NO_PROXY，" +
+                    "不读窗口里的代理设置。不写这四个变量，登录和对话会卡在“正在连接”。"),
+                new DialogSection("什么时候写、什么时候还",
+                    "只在点「启动 ChatGPT」到 ChatGPT 进程创建完成这一两秒内写入：应用商店版写用户环境变量，" +
+                    "独立安装版直接注入 ChatGPT 子进程。进程一建好就按快照还原，之后打开的 git、npm、pip 读不到这些变量。"),
+                new DialogSection("桌面快捷方式",
+                    "「GPTProxy（本地代理）」只在本工具里创建和移除，不碰系统里其它 ChatGPT 快捷方式。" +
+                    "点它等于打开本程序并自动启动 ChatGPT。"),
+                new DialogSection("清理残留",
+                    "只做两件事：把仍然残留的环境变量按快照还原，删除本工具创建的快捷方式。" +
+                    "没有可清理的内容时按钮是灰的，正常使用不会留下东西。")
+            });
     }
 
     private async void OnRefreshClick(object sender, RoutedEventArgs e)
@@ -608,7 +612,7 @@ public partial class MainWindow : Window
 
     private void ShowMessage(string message)
     {
-        MessageBox.Show(this, message, "GPTProxy", MessageBoxButton.OK, MessageBoxImage.Information);
+        AppDialog.ShowInfo(this, "提示", message, "确定");
     }
 
     private void OnLogEntry(LogEntry entry)
