@@ -60,7 +60,7 @@ ChatGPT Windows 客户端本身不提供代理设置。常见做法是开系统�
 ## 系统要求
 
 - Windows 10 1809 或更高版本 / Windows 11，x64；
-- [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（仅轻量版需要）；
+- [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)（仅轻量版需要）；
 - ChatGPT Windows 桌面版；
 - 一个正在运行的本地 HTTP 代理（Clash、Mihomo、v2rayN 等）。
 
@@ -68,8 +68,8 @@ ChatGPT Windows 客户端本身不提供代理设置。常见做法是开系统�
 
 | 包 | 大小 | 说明 |
 | --- | --- | --- |
-| `GPTProxy-win-x64-v*.zip` | 约 305 KB | 框架依赖，需要已安装 .NET 8 Desktop Runtime |
-| `GPTProxy-standalone-win-x64-v*.zip` | 约 63 MB | 自包含单文件，不需要运行时，首次启动会解压原生组件到临时目录，启动稍慢 |
+| `GPTProxy-win-x64-v*.zip` | 约 345 KB | 框架依赖，需要已安装 .NET 10 Desktop Runtime |
+| `GPTProxy-standalone-win-x64-v*.zip` | 约 59 MB | 自包含单文件，不需要运行时，首次启动会解压原生组件到临时目录，启动稍慢 |
 
 ---
 
@@ -108,7 +108,7 @@ GPTProxy.exe --shot=out.png  # 把主界面渲染成 PNG，并记录文本元素
 
 ## 从源码构建
 
-需要 Windows + .NET 8 SDK（WPF 只能在 Windows 上完整运行，Linux 可借助 `EnableWindowsTargeting` 编译）：
+需要 Windows + .NET 10 SDK（WPF 只能在 Windows 上完整运行，Linux 可借助 `EnableWindowsTargeting` 编译）：
 
 ```powershell
 dotnet restore GPTProxy.sln
@@ -126,7 +126,7 @@ dotnet publish src/GPTProxy.App/GPTProxy.App.csproj -c Release -r win-x64 --self
   -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
 ```
 
-产物是单个 `GPTProxy.exe`（约 66 MB），目标机器无需安装 .NET。
+产物是单个 `GPTProxy.exe`（约 65 MB），目标机器无需安装 .NET。
 
 ### 项目结构
 
@@ -164,7 +164,7 @@ src/
 
 ## 与上游的关系
 
-早期实现参考过 [`xztsummer/chatgpt-proxy-manager`](https://github.com/xztsummer/chatgpt-proxy-manager)，但代码、界面和功能均已重新设计：从 v2.1.8 起是一次完全重写（改用 WPF + .NET 8，重新设计 Core 分层、环境变量快照与还原、连通性检测和界面，并去掉 macOS、快捷方式接管、临时系统代理、多代理/托盘/自启等非核心功能）；更早的版本也已经脱离该仓库，当前代码与该仓库没有任何关系，仓库同样不在它的 fork network 里。
+早期实现参考过 [`xztsummer/chatgpt-proxy-manager`](https://github.com/xztsummer/chatgpt-proxy-manager)，但代码、界面和功能均已重新设计：从 v2.1.8 起是一次完全重写（改用 WPF + .NET 8，重新设计 Core 分层、环境变量快照与还原、连通性检测和界面，并去掉 macOS、快捷方式接管、临时系统代理、多代理/托盘/自启等非核心功能）；更早的版本也已经脱离该仓库，当前代码与该仓库没有任何关系，仓库同样不在它的 fork network 里。当前最新版本已升级到 WPF + .NET 10。
 
 重写后的 v2.1.x 仍叫「ChatGPT 代理助手」，从 v2.2.0 起程序名、快捷方式与发布包统一更名为 GPTProxy。
 
