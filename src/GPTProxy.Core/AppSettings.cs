@@ -6,6 +6,10 @@ namespace GPTProxy.Core;
 /// <summary>用户可配置项，保存在 GPTProxy.exe 同目录的 settings.json。</summary>
 public sealed class AppSettings
 {
+    public const string ThemeSystem = "System";
+    public const string ThemeLight = "Light";
+    public const string ThemeDark = "Dark";
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -15,6 +19,12 @@ public sealed class AppSettings
     public string ProxyHost { get; set; } = "127.0.0.1";
 
     public int ProxyPort { get; set; } = 7897;
+
+    /// <summary>
+    /// 界面外观：System 跟随系统，Light 浅色，Dark 深色（对应 WPF 的 ThemeMode）。
+    /// 非法值统一回退为 System。
+    /// </summary>
+    public string ThemeMode { get; set; } = ThemeSystem;
 
     /// <summary>
     /// 让 ChatGPT 内部的 Rust/Node 组件也拿到代理。MSIX 版写用户级环境变量（临时写入、启动后还原），
@@ -72,6 +82,13 @@ public sealed class AppSettings
 
     private void Normalize()
     {
+        ThemeMode = ThemeMode?.Trim().ToLowerInvariant() switch
+        {
+            "light" => ThemeLight,
+            "dark" => ThemeDark,
+            _ => ThemeSystem
+        };
+
         if (!ProxyEndpoint.TryCreate(ProxyHost, ProxyPort.ToString(), out ProxyEndpoint endpoint))
         {
             ProxyHost = "127.0.0.1";

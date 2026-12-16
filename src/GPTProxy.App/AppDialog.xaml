@@ -9,11 +9,13 @@
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource PageBackgroundBrush}"
+        Background="{DynamicResource ApplicationBackgroundBrush}"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
         FontFamily="Microsoft YaHei UI"
         UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Ideal">
-    <Border BorderBrush="#D7DCE3" BorderThickness="1" Background="{StaticResource PageBackgroundBrush}">
+    <Border BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1"
+            Background="{DynamicResource ApplicationBackgroundBrush}">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -35,7 +37,7 @@
                                VerticalAlignment="Center"
                                FontSize="15.2"
                                FontWeight="SemiBold"
-                               Foreground="{StaticResource TextPrimaryBrush}" />
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
 
                     <Button Grid.Column="1"
                             Style="{StaticResource CloseCaptionButtonStyle}"
@@ -48,10 +50,10 @@
 
             <Border Grid.Row="1"
                     Margin="20,0,20,0"
-                    Background="{StaticResource CardBackgroundBrush}"
-                    BorderBrush="{StaticResource CardBorderBrush}"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                     BorderThickness="1"
-                    CornerRadius="12">
+                    CornerRadius="8">
                 <ScrollViewer x:Name="BodyScroll"
                               VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled"
@@ -65,13 +67,12 @@
                         HorizontalAlignment="Right"
                         Margin="20,16,20,18">
                 <Button x:Name="CancelButton"
-                        Style="{StaticResource SecondaryButtonStyle}"
                         MinWidth="88"
                         Margin="0,0,10,0"
                         Click="OnCancelClick"
                         Visibility="Collapsed" />
                 <Button x:Name="ConfirmButton"
-                        Style="{StaticResource PrimaryButtonStyle}"
+                        Style="{DynamicResource AccentButtonStyle}"
                         MinWidth="96"
                         Height="37"
                         Click="OnConfirmClick" />

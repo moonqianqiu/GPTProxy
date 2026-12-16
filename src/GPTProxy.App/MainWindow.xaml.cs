@@ -4,7 +4,6 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
-using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using GPTProxy.Core;
@@ -13,10 +12,11 @@ namespace GPTProxy.App;
 
 public partial class MainWindow : Window
 {
-    private static readonly SolidColorBrush SuccessBrush = new(Color.FromRgb(47, 163, 107));
-    private static readonly SolidColorBrush WarningBrush = new(Color.FromRgb(216, 155, 0));
-    private static readonly SolidColorBrush DangerBrush = new(Color.FromRgb(229, 83, 75));
-    private static readonly SolidColorBrush NeutralBrush = new(Color.FromRgb(140, 140, 140));
+    // 状态色直接用 Fluent 主题画刷键名：浅色/深色下各自有合适对比度，切换主题时通过资源引用自动更新
+    private const string SuccessBrushKey = "SystemFillColorSuccessBrush";
+    private const string WarningBrushKey = "SystemFillColorCautionBrush";
+    private const string DangerBrushKey = "SystemFillColorCriticalBrush";
+    private const string NeutralBrushKey = "SystemFillColorNeutralBrush";
 
     /// <summary>界面日志超过这个长度就截断，只保留最后一段，避免无限增长。</summary>
     private const int LogTrimThreshold = 60000;
@@ -202,6 +202,40 @@ public partial class MainWindow : Window
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
 
+    private void OnThemeClick(object sender, RoutedEventArgs e)
+    {
+        // 三档循环：跟随系统 → 浅色 → 深色 → 跟随系统
+        string next = App.Settings.ThemeMode switch
+        {
+            AppSettings.ThemeSystem => AppSettings.ThemeLight,
+            AppSettings.ThemeLight => AppSettings.ThemeDark,
+            _ => AppSettings.ThemeSystem
+        };
+
+        App.Settings.ThemeMode = next;
+        App.ApplyTheme(next);
+        UpdateThemeButton();
+
+        try
+        {
+            App.Settings.Save();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write("保存外观设置失败：" + ex.Message, LogLevel.Warn);
+        }
+    }
+
+    private void UpdateThemeButton()
+    {
+        ThemeButtonText.Text = App.Settings.ThemeMode switch
+        {
+            AppSettings.ThemeLight => "外观：浅色",
+            AppSettings.ThemeDark => "外观：深色",
+            _ => "外观：跟随系统"
+        };
+    }
+
     private void LoadSettingsToUi()
     {
         AppSettings settings = _service.Settings;
@@ -214,6 +248,7 @@ public partial class MainWindow : Window
         Version? version = typeof(App).Assembly.GetName().Version;
         VersionText.Text = version is null ? "v2.1" : $"v{version.Major}.{version.Minor}.{Math.Max(version.Build, 0)}";
         SettingsStateText.Text = "设置会自动保存";
+        UpdateThemeButton();
     }
 
     private async Task RefreshAsync()
@@ -262,32 +297,32 @@ public partial class MainWindow : Window
                     ? "启动后已还原"
                     : "环境变量未占用";
 
-        AppRowDot.Fill = app is null ? DangerBrush : SuccessBrush;
+        AppRowDot.SetResourceReference(Shape.FillProperty, app is null ? DangerBrushKey : SuccessBrushKey);
         AppValueText.Text = app is null
             ? "未找到"
             : $"{app.VersionText} · {(app.IsPackaged ? "MSIX 打包" : "独立安装")}";
 
-        PortRowDot.Fill = status.PortOpen ? SuccessBrush : DangerBrush;
+        PortRowDot.SetResourceReference(Shape.FillProperty, status.PortOpen ? SuccessBrushKey : DangerBrushKey);
         PortValueText.Text = $"{endpoint.Display} {(status.PortOpen ? "监听中" : "未监听")}";
 
         if (!status.AppRunning)
         {
-            RunRowDot.Fill = NeutralBrush;
+            RunRowDot.SetResourceReference(Shape.FillProperty, NeutralBrushKey);
             RunValueText.Text = "未运行";
         }
         else if (status.AppRunningWithProxy)
         {
-            RunRowDot.Fill = SuccessBrush;
+            RunRowDot.SetResourceReference(Shape.FillProperty, SuccessBrushKey);
             RunValueText.Text = "运行中 · 已走代理";
         }
         else if (status.RunningProxyUrl is not null)
         {
-            RunRowDot.Fill = WarningBrush;
+            RunRowDot.SetResourceReference(Shape.FillProperty, WarningBrushKey);
             RunValueText.Text = $"运行中 · 代理为 {status.RunningProxyUrl}";
         }
         else
         {
-            RunRowDot.Fill = WarningBrush;
+            RunRowDot.SetResourceReference(Shape.FillProperty, WarningBrushKey);
             RunValueText.Text = "运行中 · 未走代理";
         }
 
@@ -300,47 +335,47 @@ public partial class MainWindow : Window
         if (status.EnvMatches)
         {
             // 残留会影响这台机器上所有程序，优先级高于“ChatGPT 有没有装”
-            SetHero(WarningBrush, "\uE7BA", "环境变量里还留着代理",
+            SetHero(WarningBrushKey, "\uE7BA", "环境变量里还留着代理",
                 "检测到上次启动写入的环境变量没有还原干净，这会让其它程序也走代理。" +
                 "点击「清理残留」按快照恢复原值。");
             HintText.Text = "推荐操作：清理残留";
         }
         else if (app is null)
         {
-            SetHero(DangerBrush, "\uE783", "未找到 ChatGPT 桌面版",
+            SetHero(DangerBrushKey, "\uE783", "未找到 ChatGPT 桌面版",
                 "请先从 Microsoft Store 安装 ChatGPT 桌面应用，然后点击「重新检测」。");
             HintText.Text = "缺少 ChatGPT 桌面版";
         }
         else if (!status.PortOpen)
         {
-            SetHero(DangerBrush, "\uE783", "代理端口未监听",
+            SetHero(DangerBrushKey, "\uE783", "代理端口未监听",
                 $"无法连接 {endpoint.Display}，请先启动代理客户端，或修改代理地址后重新检测。");
             HintText.Text = "请先启动代理客户端";
         }
         else if (status.AppRunning && !status.AppRunningWithProxy && status.RunningProxyUrl is not null)
         {
-            SetHero(WarningBrush, "\uE7BA", "代理地址与设置不一致",
+            SetHero(WarningBrushKey, "\uE7BA", "代理地址与设置不一致",
                 $"ChatGPT 当前使用 {status.RunningProxyUrl} 运行，而设置里是 {endpoint.Url}。" +
                 "点击「启动 ChatGPT」会关闭它并按新地址重启。");
             HintText.Text = "推荐操作：重启 ChatGPT";
         }
         else if (status.AppRunningWithProxy)
         {
-            SetHero(SuccessBrush, "\uE73E", "代理已就绪",
+            SetHero(SuccessBrushKey, "\uE73E", "代理已就绪",
                 $"ChatGPT 正通过 {endpoint.Url} 转发，无需开启系统代理或 TUN；环境变量仅在启动时临时生效。");
             HintText.Text = "当前状态：已配置";
         }
         else
         {
-            SetHero(NeutralBrush, "\uE946", "尚未开启",
+            SetHero(NeutralBrushKey, "\uE946", "尚未开启",
                 "确认代理地址后点击「启动 ChatGPT」，工具会临时写入环境变量并带代理参数启动，随后自动还原。");
             HintText.Text = "推荐操作：启动 ChatGPT";
         }
     }
 
-    private void SetHero(Brush brush, string glyph, string title, string detail)
+    private void SetHero(string brushKey, string glyph, string title, string detail)
     {
-        StatusBadge.Background = brush;
+        StatusBadge.SetResourceReference(Border.BackgroundProperty, brushKey);
         StatusGlyph.Text = glyph;
         StatusTitle.Text = title;
         StatusDetail.Text = detail;
@@ -348,7 +383,17 @@ public partial class MainWindow : Window
 
     private static void SetDot(Ellipse dot, bool ok, bool warn)
     {
-        dot.Fill = ok ? SuccessBrush : warn ? WarningBrush : NeutralBrush;
+        string brushKey = NeutralBrushKey;
+        if (ok)
+        {
+            brushKey = SuccessBrushKey;
+        }
+        else if (warn)
+        {
+            brushKey = WarningBrushKey;
+        }
+
+        dot.SetResourceReference(Shape.FillProperty, brushKey);
     }
 
     private void SetBusy(bool busy, string? status)
@@ -383,12 +428,12 @@ public partial class MainWindow : Window
 
         if (ProxyEndpoint.TryCreate(HostBox.Text, PortBox.Text, out ProxyEndpoint endpoint))
         {
-            PortRowDot.Fill = NeutralBrush;
+            PortRowDot.SetResourceReference(Shape.FillProperty, NeutralBrushKey);
             PortValueText.Text = $"{endpoint.Display} 待检测";
         }
         else
         {
-            PortRowDot.Fill = WarningBrush;
+            PortRowDot.SetResourceReference(Shape.FillProperty, WarningBrushKey);
             PortValueText.Text = "地址格式待修正";
         }
 

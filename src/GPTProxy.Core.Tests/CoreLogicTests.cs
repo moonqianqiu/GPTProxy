@@ -161,5 +161,32 @@ public sealed class AppSettingsTests
         Assert.Equal("127.0.0.1", loaded.ProxyHost);
         Assert.Equal(7897, loaded.ProxyPort);
         Assert.True(loaded.SetUserEnvironmentVariables);
+        Assert.Equal("System", loaded.ThemeMode);
+    }
+
+    [Theory]
+    [InlineData("dark", "Dark")]
+    [InlineData("Light", "Light")]
+    [InlineData("system", "System")]
+    [InlineData("neon", "System")]
+    [InlineData(null, "System")]
+    public void Load_ThemeMode_NormalizesOrFallsBack(string? raw, string expected)
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"cgp-settings-{Guid.NewGuid():N}.json");
+        try
+        {
+            string json = raw is null
+                ? "{}"
+                : $"{{\"ThemeMode\":\"{raw}\"}}";
+            File.WriteAllText(path, json);
+
+            AppSettings loaded = AppSettings.Load(path);
+
+            Assert.Equal(expected, loaded.ThemeMode);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 }

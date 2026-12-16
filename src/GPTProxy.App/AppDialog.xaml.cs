@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 
 namespace GPTProxy.App;
 
@@ -34,26 +33,27 @@ public partial class AppDialog : Window
         {
             if (!string.IsNullOrWhiteSpace(section.Heading))
             {
-                SectionHost.Children.Add(new TextBlock
+                var heading = new TextBlock
                 {
                     Text = section.Heading,
-                    FontSize = 14.4,
+                    FontSize = 14,
                     FontWeight = FontWeights.SemiBold,
-                    Foreground = (Brush)FindResource("TextPrimaryBrush"),
                     Margin = new Thickness(0, SectionHost.Children.Count == 0 ? 0 : 16, 0, 6)
-                });
+                };
+                heading.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
+                SectionHost.Children.Add(heading);
             }
 
-            SectionHost.Children.Add(new TextBlock
+            var body = new TextBlock
             {
                 Text = section.Body,
-                FontSize = 14.4,
-                Foreground = (Brush)FindResource("TextSecondaryBrush"),
+                FontSize = 14,
                 TextWrapping = TextWrapping.Wrap,
                 LineHeight = 22,
-                LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-                Margin = new Thickness(0, 0, 0, 0)
-            });
+                LineStackingStrategy = LineStackingStrategy.BlockLineHeight
+            };
+            body.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+            SectionHost.Children.Add(body);
         }
 
         Loaded += (_, _) =>

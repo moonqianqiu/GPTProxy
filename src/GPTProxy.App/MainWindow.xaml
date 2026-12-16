@@ -10,8 +10,8 @@
         WindowStartupLocation="CenterScreen"
         WindowStyle="None"
         ResizeMode="CanResize"
-        Background="{StaticResource PageBackgroundBrush}"
-        Foreground="{StaticResource TextPrimaryBrush}"
+        Background="{DynamicResource ApplicationBackgroundBrush}"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
         FontFamily="Microsoft YaHei UI"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
@@ -25,8 +25,8 @@
                             UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
 
-    <Border Background="{StaticResource PageBackgroundBrush}"
-            BorderBrush="#D7DCE3"
+    <Border Background="{DynamicResource ApplicationBackgroundBrush}"
+            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
             BorderThickness="1">
     <Grid x:Name="RootGrid">
         <Grid.RowDefinitions>
@@ -51,14 +51,25 @@
                            FontWeight="SemiBold"
                            VerticalAlignment="Center"
                            Margin="10,0,0,0" />
-                <Border Background="{StaticResource ControlBackgroundBrush}" CornerRadius="9" Padding="8,2" Margin="8,0,0,0"
+                <Border Background="{DynamicResource ControlFillColorDefaultBrush}" CornerRadius="9" Padding="8,2" Margin="8,0,0,0"
                         VerticalAlignment="Center">
                     <TextBlock x:Name="VersionText" Text="v2.1" FontSize="11.2"
-                               Foreground="{StaticResource TextSecondaryBrush}" />
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                 </Border>
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button x:Name="ThemeButton"
+                        Height="30"
+                        Padding="10,0"
+                        Margin="0,0,8,0"
+                        VerticalAlignment="Center"
+                        Style="{DynamicResource DefaultButtonStyle}"
+                        ToolTip="切换外观：跟随系统 / 浅色 / 深色"
+                        Click="OnThemeClick"
+                        shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                    <TextBlock x:Name="ThemeButtonText" Text="外观：跟随系统" FontSize="12" />
+                </Button>
                 <Button x:Name="MinimizeButton"
                         Style="{StaticResource CaptionButtonStyle}"
                         Click="OnMinimizeClick"
@@ -97,12 +108,12 @@
                         </Grid.ColumnDefinitions>
 
                         <Border x:Name="StatusBadge" Width="54" Height="54" CornerRadius="27"
-                                Background="{StaticResource AccentBrush}" VerticalAlignment="Top">
+                                Background="{DynamicResource AccentFillColorDefaultBrush}" VerticalAlignment="Top">
                             <TextBlock x:Name="StatusGlyph"
                                        Text="&#xE895;"
                                        FontFamily="Segoe MDL2 Assets"
                                        FontSize="24"
-                                       Foreground="White"
+                                       Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
                                        HorizontalAlignment="Center"
                                        VerticalAlignment="Center" />
                         </Border>
@@ -115,30 +126,30 @@
                                        MaxWidth="560"
                                        HorizontalAlignment="Left"
                                        Margin="0,6,0,0"
-                                       Foreground="{StaticResource TextSecondaryBrush}" />
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                             <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                 <Border Style="{StaticResource ChipStyle}">
                                     <StackPanel Orientation="Horizontal">
                                         <Ellipse x:Name="AppDot" Width="6" Height="6" VerticalAlignment="Center"
-                                                 Fill="{StaticResource TextTertiaryBrush}" />
+                                                 Fill="{DynamicResource TextFillColorTertiaryBrush}" />
                                         <TextBlock x:Name="AppChipText" Text="ChatGPT" FontSize="14.4"
-                                                   Margin="6,0,0,0" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                   Margin="6,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
                                 </Border>
                                 <Border Style="{StaticResource ChipStyle}">
                                     <StackPanel Orientation="Horizontal">
                                         <Ellipse x:Name="PortDot" Width="6" Height="6" VerticalAlignment="Center"
-                                                 Fill="{StaticResource TextTertiaryBrush}" />
+                                                 Fill="{DynamicResource TextFillColorTertiaryBrush}" />
                                         <TextBlock x:Name="PortChipText" Text="代理端口" FontSize="14.4"
-                                                   Margin="6,0,0,0" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                   Margin="6,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
                                 </Border>
                                 <Border Style="{StaticResource ChipStyle}">
                                     <StackPanel Orientation="Horizontal">
                                         <Ellipse x:Name="EnvDot" Width="6" Height="6" VerticalAlignment="Center"
-                                                 Fill="{StaticResource TextTertiaryBrush}" />
+                                                 Fill="{DynamicResource TextFillColorTertiaryBrush}" />
                                         <TextBlock x:Name="EnvChipText" Text="环境变量" FontSize="14.4"
-                                                   Margin="6,0,0,0" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                   Margin="6,0,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
@@ -148,7 +159,7 @@
                             <ProgressBar x:Name="BusyBar" Width="24" Height="4" IsIndeterminate="True"
                                          Visibility="Collapsed" HorizontalAlignment="Center" Margin="0,4,0,0" />
                             <Button x:Name="RefreshButton" Content="重新检测" Margin="0,10,0,0"
-                                    Style="{StaticResource SecondaryButtonStyle}" Click="OnRefreshClick" />
+                                    Click="OnRefreshClick" />
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -166,13 +177,10 @@
                         <StackPanel>
                             <Grid>
                                 <TextBlock Text="代理地址" Style="{StaticResource SectionTitleStyle}" />
-                                <Button x:Name="HelpButton" Content="?" Width="26" Height="26"
-                                        Padding="0" FontSize="14.4"
+                                <Button x:Name="HelpButton" Content="?" Width="32" Height="32"
+                                        Padding="0" FontSize="14"
                                         HorizontalAlignment="Right" VerticalAlignment="Center"
-                                        Background="Transparent"
-                                        BorderBrush="{StaticResource ControlBorderBrush}"
                                         ToolTip="环境变量和快捷方式是怎么处理的"
-                                        Style="{StaticResource SecondaryButtonStyle}"
                                         Click="OnHelpClick" />
                             </Grid>
                             <Grid Margin="0,14,0,0">
@@ -196,19 +204,18 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <Button x:Name="TestButton" Content="测试连通性"
-                                        Style="{StaticResource SecondaryButtonStyle}" Click="OnTestClick" />
+                                        Click="OnTestClick" />
                                 <TextBlock x:Name="TestResultText" Grid.Column="1" Text="尚未测试"
                                            VerticalAlignment="Center" Margin="12,0,0,0"
                                            TextTrimming="CharacterEllipsis"
-                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                             </Grid>
                             <TextBlock x:Name="SettingsStateText" Text="设置会自动保存"
                                        FontSize="12" Margin="0,6,0,0"
-                                       Foreground="{StaticResource TextTertiaryBrush}" />
-                            <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,14,0,12" />
+                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                            <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="0,14,0,12" />
                             <Button x:Name="ShortcutButton" Content="创建桌面快捷方式"
                                     HorizontalAlignment="Stretch"
-                                    Style="{StaticResource SecondaryButtonStyle}"
                                     Click="OnShortcutClick" />
                         </StackPanel>
                     </Border>
@@ -225,9 +232,9 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <Ellipse x:Name="AppRowDot" Width="6" Height="6" VerticalAlignment="Center"
-                                         Fill="{StaticResource TextTertiaryBrush}" />
+                                         Fill="{DynamicResource TextFillColorTertiaryBrush}" />
                                 <TextBlock Grid.Column="1" Text="ChatGPT" FontSize="14.4" VerticalAlignment="Center"
-                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                 <TextBlock x:Name="AppValueText" Grid.Column="2" Text="—" FontSize="14.4"
                                            TextWrapping="Wrap" VerticalAlignment="Center" />
                             </Grid>
@@ -239,9 +246,9 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <Ellipse x:Name="PortRowDot" Width="6" Height="6" VerticalAlignment="Center"
-                                         Fill="{StaticResource TextTertiaryBrush}" />
+                                         Fill="{DynamicResource TextFillColorTertiaryBrush}" />
                                 <TextBlock Grid.Column="1" Text="代理端口" FontSize="14.4" VerticalAlignment="Center"
-                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                 <TextBlock x:Name="PortValueText" Grid.Column="2" Text="—" FontSize="14.4"
                                            TextWrapping="Wrap" VerticalAlignment="Center" />
                             </Grid>
@@ -253,33 +260,31 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <Ellipse x:Name="RunRowDot" Width="6" Height="6" VerticalAlignment="Center"
-                                         Fill="{StaticResource TextTertiaryBrush}" />
+                                         Fill="{DynamicResource TextFillColorTertiaryBrush}" />
                                 <TextBlock Grid.Column="1" Text="运行状态" FontSize="14.4" VerticalAlignment="Center"
-                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                 <TextBlock x:Name="RunValueText" Grid.Column="2" Text="—" FontSize="14.4"
                                            TextWrapping="Wrap" VerticalAlignment="Center" />
                             </Grid>
 
-                            <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,16,0,14" />
+                            <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="0,16,0,14" />
 
                             <Button x:Name="LaunchButton" Content="启动 ChatGPT" Height="42"
                                     HorizontalAlignment="Stretch"
-                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    Style="{DynamicResource AccentButtonStyle}"
                                     Click="OnLaunchClick" />
                             <Button x:Name="RestoreButton" Content="清理残留" IsEnabled="False"
                                     HorizontalAlignment="Stretch" Margin="0,8,0,0"
                                     ToolTip="没有需要清理的环境变量或快捷方式时不可用"
-                                    Style="{StaticResource SecondaryButtonStyle}"
                                     Click="OnRestoreClick" />
                             <TextBlock x:Name="HintText" Text="就绪" FontSize="14.4" TextWrapping="Wrap" Margin="0,12,0,0"
-                                       Foreground="{StaticResource TextSecondaryBrush}" />
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
                     </Border>
                 </Grid>
 
                 <!-- 日志 -->
                 <Expander x:Name="LogExpander"
-                          Style="{StaticResource SectionExpanderStyle}"
                           Header="运行日志"
                           Margin="0,14,0,0"
                           IsExpanded="False"

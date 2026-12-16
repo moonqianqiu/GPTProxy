@@ -28,6 +28,10 @@ public partial class App : Application
         CommandLineOptions options = CommandLineOptions.Parse(e.Args);
         IsUiSmoke = options.UiSmoke;
 
+        // 先读设置并应用外观，保证“已在运行”的提示框也沿用用户选过的主题
+        Settings = AppSettings.Load();
+        ApplyTheme(Settings.ThemeMode);
+
         // 同一时刻只留一个主界面；--launch 走 service 里的启动锁，不占用这个互斥体，
         // 这样界面开着时双击桌面快捷方式仍然能拉起 ChatGPT。
         if (IsInteractiveMode(options) && !TryHoldInstanceLock())
@@ -38,7 +42,6 @@ public partial class App : Application
             return;
         }
 
-        Settings = AppSettings.Load();
         Service = ProxyManagerService.Create(Settings);
 
         if (options.Test)
@@ -84,6 +87,23 @@ public partial class App : Application
 
         MainWindow = window;
         window.Show();
+    }
+
+    /// <summary>把设置里的外观选项应用到内置 Fluent 主题。</summary>
+    public static void ApplyTheme(string? mode)
+    {
+        ThemeMode themeMode = mode switch
+        {
+            AppSettings.ThemeLight => ThemeMode.Light,
+            AppSettings.ThemeDark => ThemeMode.Dark,
+            _ => ThemeMode.System
+        };
+
+        // .NET 10 里在代码中设置 ThemeMode 仍标记为实验性 API（WPF0001），
+        // 官方支持在 App.xaml 里写属性，代码切换需要显式压掉该警告。
+#pragma warning disable WPF0001
+        Application.Current.ThemeMode = themeMode;
+#pragma warning restore WPF0001
     }
 
     private static bool IsInteractiveMode(CommandLineOptions options) =>
