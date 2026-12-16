@@ -49,6 +49,8 @@ public partial class MainWindow : Window
         _startupMessage = startupMessage;
 
         AppLog.Entry += OnLogEntry;
+        ContentHost.SizeChanged += OnContentSizeChanged;
+        LogExpander.SizeChanged += OnContentSizeChanged;
         SourceInitialized += OnSourceInitialized;
         StateChanged += OnStateChanged;
         Loaded += OnLoaded;
@@ -112,6 +114,12 @@ public partial class MainWindow : Window
     }
 
     private void OnLogToggled(object sender, RoutedEventArgs e) => RefitHeight();
+
+    /// <summary>
+    /// Fluent Expander 的收起动画晚于 Collapsed 事件完成，事件触发时内容仍占着旧高度；
+    /// 等内容实际尺寸变化后再排一次高度适配，避免窗口底部留下空白。
+    /// </summary>
+    private void OnContentSizeChanged(object sender, SizeChangedEventArgs e) => ScheduleRefit();
 
     private int _refitPass;
 
