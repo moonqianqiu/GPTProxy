@@ -31,7 +31,7 @@ jobs:
         run: dotnet test src/GPTProxy.Core.Tests/GPTProxy.Core.Tests.csproj -c Release
 
       - name: Publish framework-dependent
-        run: dotnet publish src/GPTProxy.App/GPTProxy.App.csproj -c Release -r win-x64 --self-contained false -o publish-framework --no-restore -p:PublishSingleFile=true
+        run: dotnet publish src/GPTProxy.App/GPTProxy.App.csproj -c Release -r win-x64 --self-contained false -o publish-framework -p:PublishSingleFile=true
 
       - name: Publish self-contained single-file
         run: dotnet publish src/GPTProxy.App/GPTProxy.App.csproj -c Release -r win-x64 --self-contained true -o publish-self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
