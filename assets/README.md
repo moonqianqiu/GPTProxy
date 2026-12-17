@@ -3,6 +3,7 @@
 - `chatgpt-logo.svg` — ChatGPT / OpenAI 标识的官方 SVG 路径（24×24 viewBox，单色）。
 - `chatgpt-logo-256.png` — 生成结果的预览：深色圆角底（`#0D0D0D`，圆角 58/256）+ 白色标识。
 - `make-icon.py` — 生成脚本，产出 `src/GPTProxy.Core/Assets/ChatGpt.ico`（16/24/32/48/64/128/256 七种尺寸）。
+- `screenshots/` — README 与文档使用的界面截图：`light.png`、`dark.png`（v2.4.2 主界面）和 `dialog-dark.png`（深色帮助对话框）。
 
 ## 重新生成
 
