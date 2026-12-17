@@ -13,6 +13,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Version>2.4.2</Version>
+    <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
     <ApplicationIcon>Assets\GPTProxy.ico</ApplicationIcon>
     <!-- 代码中切换 ThemeMode 使用 .NET 10 仍标记为实验性的 API（WPF0001） -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>

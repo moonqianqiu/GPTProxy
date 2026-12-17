@@ -2,7 +2,7 @@
 
 [![Release](https://img.shields.io/github/v/release/moonqianqiu/GPTProxy?style=flat-square&label=release)](https://github.com/moonqianqiu/GPTProxy/releases)
 [![CI](https://github.com/moonqianqiu/GPTProxy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/moonqianqiu/GPTProxy/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/badge/license-MPL--2.0-orange?style=flat-square)](LICENSE)
 [![.NET](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
 [![Platform](https://img.shields.io/badge/Windows-x64-0078D4?style=flat-square&logo=windows11&logoColor=white)](https://github.com/moonqianqiu/GPTProxy/releases)
 
@@ -49,4 +49,4 @@
 
 ## License
 
-[MIT](LICENSE)
+[MPL-2.0](LICENSE)
